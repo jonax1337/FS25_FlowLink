@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8" standalone="no" ?>
+<l10n>
+    <texts>
+        <text name="flowlink_title" text="FlowLink"/>
+        <text name="flowlink_network" text="FlowLink Network"/>
+        <text name="flowlink_sources" text="Sources"/>
+        <text name="flowlink_targets" text="Targets"/>
+        <text name="flowlink_connections" text="Connections"/>
+        <text name="flowlink_addConnection" text="Add connection"/>
+        <text name="flowlink_removeConnection" text="Remove"/>
+        <text name="flowlink_rate" text="Rate (L/h)"/>
+        <text name="flowlink_rateUnlimited" text="unlimited"/>
+        <text name="flowlink_enabled" text="Enabled"/>
+        <text name="flowlink_feePerLiter" text="Fee/L"/>
+        <text name="flowlink_openMenu" text="FlowLink Network"/>
+        <text name="flowlink_pickSource" text="Select source"/>
+        <text name="flowlink_pickFillType" text="Select goods"/>
+        <text name="flowlink_pickTarget" text="Select target"/>
+        <text name="flowlink_pickHint" text="Click a row to select"/>
+        <text name="flowlink_on" text="On"/>
+        <text name="flowlink_off" text="Off"/>
+        <text name="flowlink_added" text="Connection created."/>
+        <text name="flowlink_back" text="Back"/>
+        <text name="flowlink_overview" text="Facilities"/>
+        <text name="flowlink_toggle" text="On/Off"/>
+        <text name="flowlink_status" text="Status"/>
+        <text name="flowlink_edit" text="Edit connection"/>
+        <text name="flowlink_editConnection" text="Edit"/>
+        <text name="flowlink_change" text="Change"/>
+        <text name="flowlink_select" text="Select"/>
+        <text name="flowlink_empty" text="No connections yet. Choose 'Add connection' below."/>
+        <text name="flowlink_type_production" text="Productions"/>
+        <text name="flowlink_type_silo" text="Silos / Storage"/>
+        <text name="flowlink_type_husbandry" text="Animals"/>
+        <text name="flowlink_settings" text="Settings"/>
+        <text name="flowlink_setting_fee" text="Transfer fee (per liter)"/>
+        <text name="flowlink_setting_rate" text="Default rate/h (new links)"/>
+        <text name="flowlink_col_building" text="Building"/>
+        <text name="flowlink_col_output" text="Output / Mode"/>
+        <text name="flowlink_cycleMode" text="Change mode"/>
+        <text name="flowlink_cycleTarget" text="Change target"/>
+        <text name="flowlink_cycleType" text="Change type"/>
+        <text name="flowlink_cycleRate" text="Change rate/h"/>
+        <text name="flowlink_mode_hold" text="Hold"/>
+        <text name="flowlink_mode_distribute" text="Distribute"/>
+        <text name="flowlink_mode_sell" text="Sell"/>
+        <text name="flowlink_mode_store" text="Store"/>
+        <text name="flowlink_noSources" text="No owned facilities with an output found."/>
+        <text name="flowlink_noTargets" text="No matching target facility for these goods."/>
+        <text name="ui_flowLinkPage" text="FlowLink"/>
+        <text name="input_FL_MENU" text="Open FlowLink network"/>
+    </texts>
+</l10n>

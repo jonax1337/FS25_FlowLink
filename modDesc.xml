@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8" standalone="no" ?>
+<modDesc descVersion="107">
+    <author>Jonas Laux</author>
+    <version>0.1.0.0</version>
+
+    <title>
+        <en>FlowLink</en>
+        <de>FlowLink</de>
+    </title>
+
+    <description>
+        <en><![CDATA[Cable your productions, silos and animal husbandries together by their input/output fill types. Goods flow automatically from one building's output to another's matching input.
+
+An improved take on the "Distribution" concept.]]></en>
+        <de><![CDATA[Verkable deine Produktionen, Silos und Tierställe anhand ihrer Input/Output-Fill-Types. Güter fließen automatisch vom Output eines Gebäudes in den passenden Input eines anderen.
+
+Eine verbesserte Umsetzung des "Distribution"-Konzepts.]]></de>
+    </description>
+
+    <iconFilename>icon_FlowLink.dds</iconFilename>
+
+    <multiplayer supported="true"/>
+
+    <l10n filenamePrefix="translations/translation"/>
+
+    <actions>
+        <action name="FL_MENU"/>
+    </actions>
+    <inputBinding>
+        <actionBinding action="FL_MENU">
+            <binding device="KB_MOUSE_DEFAULT" input="KEY_o"/>
+        </actionBinding>
+    </inputBinding>
+
+    <extraSourceFiles>
+        <sourceFile filename="scripts/FlowSettings.lua"/>
+        <sourceFile filename="scripts/FlowOutput.lua"/>
+        <sourceFile filename="scripts/FlowNode.lua"/>
+        <sourceFile filename="scripts/FlowNetwork.lua"/>
+        <sourceFile filename="scripts/FlowLinkMain.lua"/>
+        <sourceFile filename="scripts/gui/FlowLinkNetworkFrame.lua"/>
+        <sourceFile filename="scripts/gui/FlowLinkSettingsFrame.lua"/>
+        <sourceFile filename="scripts/gui/FlowLinkMenu.lua"/>
+    </extraSourceFiles>
+</modDesc>
