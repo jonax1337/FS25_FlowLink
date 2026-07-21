@@ -285,9 +285,15 @@ function FlowLinkNetworkFrame:getOutputValueText(item)
     end
     local cfg = network:getEffectiveConfig(building:getUniqueId(), item.fillTypeIndex)
     local parts = { cfg:getModeTitle() }
-    if cfg.mode == FlowOutput.MODE_DISTRIBUTE and cfg.targetUniqueId ~= nil then
-        local target = network:getNodeByUniqueId(cfg.targetUniqueId)
-        parts[1] = parts[1] .. " -> " .. (target and target:getName() or "?")
+    if cfg.mode == FlowOutput.MODE_DISTRIBUTE and cfg:hasTargets() then
+        local n = #cfg.targetUniqueIds
+        if n == 1 then
+            local target = network:getNodeByUniqueId(cfg.targetUniqueIds[1])
+            parts[1] = parts[1] .. " -> " .. (target and target:getName() or "?")
+        else
+            -- mehrere Ziele: Anzahl + Aufteilungsmodus
+            parts[1] = parts[1] .. string.format(" -> %d Ziele (%s)", n, cfg:getSplitModeTitle())
+        end
     end
     if (cfg.mode == FlowOutput.MODE_DISTRIBUTE or cfg.mode == FlowOutput.MODE_STORE)
         and cfg.ratePerHour ~= nil then
@@ -427,16 +433,18 @@ function FlowLinkNetworkFrame:onCycleTarget()
     end
 
     local cfg = network:getOrCreateOutputConfig(sourceId, ft)
-    local cur = cfg.targetUniqueId or false
+    -- Einzel-Ziel-Zyklus (auto -> Ziel1 -> Ziel2 -> ...). Multi-Ziel-Auswahl
+    -- kommt als eigene GUI; hier bleibt der schnelle Durchlauf für 1 Ziel.
+    local cur = (#cfg.targetUniqueIds == 1) and cfg.targetUniqueIds[1] or false
     local idx = 1
     for i, t in ipairs(targets) do
         if t == cur then idx = i break end
     end
     local nextT = targets[(idx % #targets) + 1]
     if nextT == false then
-        cfg.targetUniqueId = nil
+        cfg:clearTargets()
     else
-        cfg.targetUniqueId = nextT
+        cfg:setSingleTarget(nextT)
         cfg.mode = FlowOutput.MODE_DISTRIBUTE
     end
     self:refreshOutputs()

@@ -50,6 +50,8 @@
         <text name="flowlink_mode_sell" text="Verkaufen"/>
         <text name="flowlink_mode_store" text="Lagern"/>
         <text name="flowlink_mode_discard" text="Verwerfen"/>
+        <text name="flowlink_split_priority" text="Priorität"/>
+        <text name="flowlink_split_even" text="gleichmäßig"/>
         <text name="flowlink_noSources" text="Keine eigenen Anlagen mit Output gefunden."/>
         <text name="flowlink_noTargets" text="Keine passende Ziel-Anlage für diese Ware."/>
         <text name="ui_flowLinkPage" text="FlowLink"/>

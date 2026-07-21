@@ -30,6 +30,16 @@ FlowOutput.MODES = {
     FlowOutput.MODE_DISCARD,
 }
 
+-- Aufteilung bei MEHREREN gepinnten Zielen:
+--   Priorität (PRIORITY) – Ziel 1 zuerst füllen, Überschuss an Ziel 2, ...
+--   Gleichmäßig (EVEN)    – Menge/h zu gleichen Teilen (Rest per Priorität)
+FlowOutput.SPLIT_PRIORITY = "priority"
+FlowOutput.SPLIT_EVEN = "even"
+FlowOutput.SPLIT_L10N = {
+    priority = "flowlink_split_priority",
+    even = "flowlink_split_even",
+}
+
 -- l10n-Schlüssel je Modus (für die UI).
 FlowOutput.MODE_L10N = {
     hold = "flowlink_mode_hold",
@@ -52,7 +62,8 @@ function FlowOutput.new(nodeUniqueId, fillTypeIndex)
     self.nodeUniqueId = nodeUniqueId
     self.fillTypeIndex = fillTypeIndex
     self.mode = FlowOutput.MODE_HOLD
-    self.targetUniqueId = nil  -- optional gepinntes Ziel (nur bei DISTRIBUTE)
+    self.targetUniqueIds = {}  -- gepinnte Ziele (leer = auto/nächster Bedarf)
+    self.splitMode = FlowOutput.SPLIT_PRIORITY  -- Aufteilung bei >1 Ziel
     self.ratePerHour = nil     -- max Liter/Stunde (nil = unbegrenzt)
     -- Laufzeit-Statistik (nicht gespeichert)
     self.lastMovedLiters = 0
@@ -83,6 +94,49 @@ function FlowOutput:getModeTitle()
     return g_i18n:getText(FlowOutput.MODE_L10N[self.mode] or "flowlink_mode_hold")
 end
 
+-- ---------------------------------------------------------------------------
+-- Ziele (Liste) + Aufteilung
+-- ---------------------------------------------------------------------------
+
+function FlowOutput:hasTargets()
+    return #self.targetUniqueIds > 0
+end
+
+function FlowOutput:clearTargets()
+    self.targetUniqueIds = {}
+end
+
+function FlowOutput:hasTarget(id)
+    for _, t in ipairs(self.targetUniqueIds) do
+        if t == id then return true end
+    end
+    return false
+end
+
+-- Ziel an/abwählen. Gibt true zurück, wenn danach gesetzt (hinzugefügt).
+function FlowOutput:toggleTarget(id)
+    if id == nil then return false end
+    for i, t in ipairs(self.targetUniqueIds) do
+        if t == id then table.remove(self.targetUniqueIds, i); return false end
+    end
+    table.insert(self.targetUniqueIds, id)
+    return true
+end
+
+-- Genau EIN Ziel setzen (nil = auto). Für den Einzel-Ziel-Zyklus der GUI.
+function FlowOutput:setSingleTarget(id)
+    self.targetUniqueIds = (id ~= nil) and { id } or {}
+end
+
+function FlowOutput:cycleSplitMode()
+    self.splitMode = (self.splitMode == FlowOutput.SPLIT_EVEN)
+        and FlowOutput.SPLIT_PRIORITY or FlowOutput.SPLIT_EVEN
+end
+
+function FlowOutput:getSplitModeTitle()
+    return g_i18n:getText(FlowOutput.SPLIT_L10N[self.splitMode] or "flowlink_split_priority")
+end
+
 -- Modus zyklisch weiterschalten (für Konsole/Fallback).
 function FlowOutput:cycleMode()
     local idx = 1
@@ -91,7 +145,7 @@ function FlowOutput:cycleMode()
     end
     self.mode = FlowOutput.MODES[(idx % #FlowOutput.MODES) + 1]
     if self.mode ~= FlowOutput.MODE_DISTRIBUTE then
-        self.targetUniqueId = nil
+        self:clearTargets()
     end
 end
 
@@ -100,8 +154,10 @@ function FlowOutput:saveToXMLFile(xmlFile, key)
     local ftName = g_fillTypeManager:getFillTypeNameByIndex(self.fillTypeIndex)
     xmlFile:setString(key .. "#fillType", ftName or "UNKNOWN")
     xmlFile:setString(key .. "#mode", self.mode)
-    if self.targetUniqueId ~= nil then
-        xmlFile:setString(key .. "#target", self.targetUniqueId)
+    if #self.targetUniqueIds > 0 then
+        -- Ziele als '|'-getrennte Liste (UniqueIds enthalten kein '|').
+        xmlFile:setString(key .. "#targets", table.concat(self.targetUniqueIds, "|"))
+        xmlFile:setString(key .. "#split", self.splitMode)
     end
     if self.ratePerHour ~= nil then
         xmlFile:setFloat(key .. "#ratePerHour", self.ratePerHour)
@@ -120,7 +176,19 @@ function FlowOutput.loadFromXMLFile(xmlFile, key)
     end
     local self = FlowOutput.new(source, fillTypeIndex)
     self.mode = xmlFile:getString(key .. "#mode", FlowOutput.MODE_HOLD)
-    self.targetUniqueId = xmlFile:getString(key .. "#target")
+    -- Ziele: neue Liste (#targets); Fallback auf altes Einzelziel (#target).
+    local targets = xmlFile:getString(key .. "#targets")
+    if targets ~= nil and targets ~= "" then
+        for id in targets:gmatch("[^|]+") do
+            table.insert(self.targetUniqueIds, id)
+        end
+    else
+        local old = xmlFile:getString(key .. "#target")
+        if old ~= nil and old ~= "" then
+            table.insert(self.targetUniqueIds, old)
+        end
+    end
+    self.splitMode = xmlFile:getString(key .. "#split", FlowOutput.SPLIT_PRIORITY)
     self.ratePerHour = xmlFile:getFloat(key .. "#ratePerHour")  -- nil wenn nicht gesetzt
     return self
 end

@@ -157,7 +157,8 @@ function FlowLinkMain:registerConsoleCommands()
     addConsoleCommand("flowLinkNodes", "Listet eigene Gebäude mit Outputs/Inputs.", "consoleNodes", self)
     addConsoleCommand("flowLinkList", "Listet alle konfigurierten Outputs.", "consoleList", self)
     addConsoleCommand("flowLinkMode", "Modus setzen: flowLinkMode <nodeIdx> <fillType> <hold|distribute|sell|store|discard>", "consoleMode", self)
-    addConsoleCommand("flowLinkPin", "Ziel pinnen: flowLinkPin <nodeIdx> <fillType> <zielIdx>", "consolePin", self)
+    addConsoleCommand("flowLinkPin", "Ziel(e) pinnen: flowLinkPin <nodeIdx> <fillType> <zielIdx> [zielIdx2] ...", "consolePin", self)
+    addConsoleCommand("flowLinkSplit", "Aufteilung setzen: flowLinkSplit <nodeIdx> <fillType> <priority|even>", "consoleSplit", self)
     addConsoleCommand("flowLinkTick", "Löst sofort einen Verteil-Tick aus.", "consoleTick", self)
     addConsoleCommand("flowLinkIgnore", "Gebäude ausblenden (nach Index): flowLinkIgnore <nodeIdx>", "consoleIgnore", self)
     addConsoleCommand("flowLinkIgnoreName", "Alle Gebäude mit Namensteil ausblenden: flowLinkIgnoreName <Text>", "consoleIgnoreName", self)
@@ -800,22 +801,45 @@ function FlowLinkMain:consoleMode(nodeIdxStr, fillTypeName, mode)
         node:getName(), g_fillTypeManager:getFillTypeTitleByIndex(ft) or "?", mode)
 end
 
-function FlowLinkMain:consolePin(nodeIdxStr, fillTypeName, targetIdxStr)
+-- Ein ODER mehrere Ziele pinnen: flowLinkPin <idx> <fillType> <zielIdx> [zielIdx2] ...
+function FlowLinkMain:consolePin(nodeIdxStr, fillTypeName, ...)
     local node, ft, nodes, err = resolveNodeAndFillType(self, nodeIdxStr, fillTypeName)
     if node == nil then
         return "FlowLink: " .. err
     end
-    local targetIdx = tonumber(targetIdxStr)
-    local target = targetIdx and nodes[targetIdx]
-    if target == nil then
-        return "FlowLink: Ungültiger Ziel-Index."
+    local cfg = self.network:getOrCreateOutputConfig(node:getUniqueId(), ft)
+    cfg:clearTargets()
+    cfg.mode = FlowOutput.MODE_DISTRIBUTE
+    local names = {}
+    for _, s in ipairs({ ... }) do
+        local target = nodes[tonumber(s or "")]
+        if target ~= nil and target:supportsInput(ft) then
+            cfg:toggleTarget(target:getUniqueId())
+            table.insert(names, target:getName())
+        end
     end
-    if not target:supportsInput(ft) then
-        return "FlowLink: Ziel nimmt diesen Fill-Type nicht auf."
+    if #names == 0 then
+        return "FlowLink: keine gültigen Ziele. Nutzung: flowLinkPin <idx> <fillType> <zielIdx> [zielIdx2] ..."
     end
-    self.network:setTarget(node:getUniqueId(), ft, target:getUniqueId())
-    return string.format("FlowLink: %s / %s -> gepinnt auf %s (Modus verteilen).",
-        node:getName(), g_fillTypeManager:getFillTypeTitleByIndex(ft) or "?", target:getName())
+    return string.format("FlowLink: %s / %s -> gepinnt auf %s [%s].",
+        node:getName(), g_fillTypeManager:getFillTypeTitleByIndex(ft) or "?",
+        table.concat(names, ", "), cfg.splitMode)
+end
+
+-- Aufteilungsmodus setzen: flowLinkSplit <idx> <fillType> <priority|even>
+function FlowLinkMain:consoleSplit(nodeIdxStr, fillTypeName, modeStr)
+    local node, ft, _, err = resolveNodeAndFillType(self, nodeIdxStr, fillTypeName)
+    if node == nil then
+        return "FlowLink: " .. err
+    end
+    modeStr = modeStr and modeStr:lower() or ""
+    if modeStr ~= FlowOutput.SPLIT_PRIORITY and modeStr ~= FlowOutput.SPLIT_EVEN then
+        return "FlowLink: Split muss 'priority' oder 'even' sein."
+    end
+    local cfg = self.network:getOrCreateOutputConfig(node:getUniqueId(), ft)
+    cfg.splitMode = modeStr
+    return string.format("FlowLink: %s / %s -> Aufteilung '%s'.",
+        node:getName(), g_fillTypeManager:getFillTypeTitleByIndex(ft) or "?", modeStr)
 end
 
 function FlowLinkMain:consoleList()
@@ -823,15 +847,21 @@ function FlowLinkMain:consoleList()
     local nodeMap = self.network:buildNodeMap()
     local lines = {}
     for _, o in pairs(outputs) do
-        if o.mode ~= FlowOutput.MODE_HOLD or o.targetUniqueId ~= nil then
+        if o.mode ~= FlowOutput.MODE_HOLD or o:hasTargets() then
             local node = nodeMap[o.nodeUniqueId]
-            local target = o.targetUniqueId and nodeMap[o.targetUniqueId]
+            local targetStr = ""
+            if o:hasTargets() then
+                local names = {}
+                for _, id in ipairs(o.targetUniqueIds) do
+                    local t = nodeMap[id]
+                    table.insert(names, t and t:getName() or "?")
+                end
+                targetStr = string.format(" -> %s [%s]", table.concat(names, ", "), o.splitMode)
+            end
             table.insert(lines, string.format("  %s / %s | %s%s | zuletzt %.0f L",
                 node and node:getName() or "?(fehlt)",
                 g_fillTypeManager:getFillTypeTitleByIndex(o.fillTypeIndex) or "?",
-                o.mode,
-                target and (" -> " .. target:getName()) or "",
-                o.lastMovedLiters or 0))
+                o.mode, targetStr, o.lastMovedLiters or 0))
         end
     end
     if #lines == 0 then

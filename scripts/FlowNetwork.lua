@@ -112,14 +112,14 @@ function FlowNetwork:setMode(nodeUniqueId, fillTypeIndex, mode)
     local o = self:getOrCreateOutputConfig(nodeUniqueId, fillTypeIndex)
     o.mode = mode
     if mode ~= FlowOutput.MODE_DISTRIBUTE then
-        o.targetUniqueId = nil
+        o:clearTargets()
     end
     return o
 end
 
 function FlowNetwork:setTarget(nodeUniqueId, fillTypeIndex, targetUniqueId)
     local o = self:getOrCreateOutputConfig(nodeUniqueId, fillTypeIndex)
-    o.targetUniqueId = targetUniqueId
+    o:setSingleTarget(targetUniqueId)
     o.mode = FlowOutput.MODE_DISTRIBUTE
     return o
 end
@@ -244,28 +244,39 @@ function FlowNetwork:processOutput(node, output, nodeMap, feePerLiter)
 
     local targets = self:getTargets(node, output, nodeMap)
     if self.debugTick then
-        print(string.format("FLOWLINK_TICK:   Ziele gefunden: %d (Pin=%s)",
-            #targets, tostring(output.targetUniqueId)))
+        print(string.format("FLOWLINK_TICK:   Ziele=%d Pins=%d split=%s",
+            #targets, #output.targetUniqueIds, output.splitMode))
+    end
+    self:distributeToTargets(node, output, ft, targets, available, feePerLiter)
+end
+
+-- Verteilt 'available' Liter auf die Zielliste. Bei EVEN erst gleichmäßig
+-- (Menge/#Ziele), danach ein Prioritäts-Durchlauf für den Rest (nichts liegt
+-- brach). Bei PRIORITY nur der Prioritäts-Durchlauf (Ziel 1 zuerst füllen).
+function FlowNetwork:distributeToTargets(node, output, ft, targets, available, feePerLiter)
+    if #targets == 0 or available <= 0.0001 then
+        return
+    end
+    local function give(target, delta)
+        if delta <= 0.0001 then return end
+        local moved = self:transfer(node, target, ft, delta, feePerLiter)
+        if self.debugTick then
+            print(string.format("FLOWLINK_TICK:   -> %s bewegt=%.1f", target:getName(), moved))
+        end
+        output.lastMovedLiters = output.lastMovedLiters + moved
+        available = available - moved
     end
 
+    if output.splitMode == FlowOutput.SPLIT_EVEN and #targets > 1 then
+        local share = available / #targets
+        for _, target in ipairs(targets) do
+            give(target, math.min(share, target:getInputFreeCapacity(ft), available))
+        end
+    end
+    -- Prioritäts-Durchlauf (füllt der Reihe nach; räumt EVEN-Rest ab).
     for _, target in ipairs(targets) do
-        if available <= 0.0001 then
-            break
-        end
-        local free = target:getInputFreeCapacity(ft)
-        local delta = math.min(available, free)
-        if self.debugTick then
-            print(string.format("FLOWLINK_TICK:   -> %s free=%.1f delta=%.1f",
-                target:getName(), free, delta))
-        end
-        if delta > 0.0001 then
-            local moved = self:transfer(node, target, ft, delta, feePerLiter)
-            if self.debugTick then
-                print(string.format("FLOWLINK_TICK:      bewegt=%.1f", moved))
-            end
-            output.lastMovedLiters = output.lastMovedLiters + moved
-            available = available - moved
-        end
+        if available <= 0.0001 then break end
+        give(target, math.min(available, target:getInputFreeCapacity(ft)))
     end
 end
 
@@ -275,12 +286,16 @@ function FlowNetwork:getTargets(node, output, nodeMap)
     local farmId = node:getFarmId()
     local sourceId = node:getUniqueId()
 
-    if output.targetUniqueId ~= nil then
-        local t = nodeMap[output.targetUniqueId]
-        if t ~= nil and t:supportsInput(ft) then
-            return { t }
+    -- Gepinnte Ziele (in Pin-Reihenfolge; nur die mit Bedarf/freiem Platz).
+    if output:hasTargets() then
+        local result = {}
+        for _, id in ipairs(output.targetUniqueIds) do
+            local t = nodeMap[id]
+            if t ~= nil and t:supportsInput(ft) and t:getInputFreeCapacity(ft) > 0.0001 then
+                table.insert(result, t)
+            end
         end
-        return {}
+        return result
     end
 
     local candidates = {}
@@ -399,7 +414,7 @@ function FlowNetwork:saveToXMLFile(path)
 
     local i = 0
     for _, output in pairs(self.outputs) do
-        if output.mode ~= FlowOutput.MODE_HOLD or output.targetUniqueId ~= nil
+        if output.mode ~= FlowOutput.MODE_HOLD or output:hasTargets()
             or output.ratePerHour ~= nil then
             local key = string.format("%s.outputs.output(%d)", FlowNetwork.XML_ROOT, i)
             output:saveToXMLFile(xmlFile, key)
