@@ -475,9 +475,16 @@ function FlowNode:forEachNearbyPallet(fillTypeIndex, fn)
     end
 end
 
+-- Nodes, bei denen Güter als freistehende Paletten in Gebäudenähe landen:
+-- Ställe (Wolle/Eier) UND Produktionen mit Paletten-Ausgabe (z.B. Wollballen-
+-- presse -> SHEEPWOOL_CLEANED als woolBundle-Paletten, die rumstehen).
+function FlowNode:usesNearbyPallets()
+    return self.hasHusbandryPallets or self.hasProduction
+end
+
 -- Gesamtliter eines Paletten-Fill-Types in freistehenden Paletten am Gebäude.
-function FlowNode:getHusbandryPalletLevel(fillTypeIndex)
-    if not self.hasHusbandryPallets then
+function FlowNode:getNearbyPalletLevel(fillTypeIndex)
+    if not self:usesNearbyPallets() then
         return 0
     end
     local total = 0
@@ -489,8 +496,8 @@ end
 
 -- Entnimmt bis zu 'liters' aus den freistehenden Paletten am Gebäude. Paletten
 -- unterstützen partielle Füllstände: exakt abziehen, geleerte Paletten löschen.
-function FlowNode:extractFromHusbandryPallets(fillTypeIndex, liters)
-    if not self.hasHusbandryPallets then
+function FlowNode:extractFromNearbyPallets(fillTypeIndex, liters)
+    if not self:usesNearbyPallets() then
         return 0
     end
     local mission = g_currentMission
@@ -555,8 +562,8 @@ function FlowNode:getOutputLevel(fillTypeIndex)
         end
     end
 
-    if self.hasHusbandryPallets then
-        level = level + self:getHusbandryPalletLevel(fillTypeIndex)
+    if self:usesNearbyPallets() then
+        level = level + self:getNearbyPalletLevel(fillTypeIndex)
     end
 
     if self.hasObjectStorage then
@@ -814,8 +821,8 @@ function FlowNode:extract(fillTypeIndex, liters)
         end
     end
 
-    if remaining > 0 and self.hasHusbandryPallets then
-        local moved = self:extractFromHusbandryPallets(fillTypeIndex, remaining)
+    if remaining > 0 and self:usesNearbyPallets() then
+        local moved = self:extractFromNearbyPallets(fillTypeIndex, remaining)
         removed = removed + moved
         remaining = remaining - moved
     end

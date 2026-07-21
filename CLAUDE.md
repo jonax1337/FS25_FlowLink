@@ -91,6 +91,13 @@ _fs25api/, _fs25scripts/, _ref/  ← LOCAL reference clones, gitignored, NOT par
   drain partial via `v:addFillUnitFillLevel(farmId, fu, -take, ft, ToolType.UNDEFINED)` + `v:delete()`
   emptied ones. Pallets support PARTIAL fill (unlike bales). See `FlowNode:forEachNearbyPallet`.
   Honey (bees) uses a separate `spec_beehivePalletSpawner`, not yet integrated.
+  GENERALISED: this nearby-pallet scan runs for `FlowNode:usesNearbyPallets()` = husbandryPallets OR
+  hasProduction — because PRODUCTIONS with a `<palletSpawner>` also drop their output as free-standing
+  pallets (e.g. HofBergmann Wollballenpresse → SHEEPWOOL_CLEANED woolBundle pallets that stand around,
+  production storage reads 0). SELL on such a production does native DIRECT_SELL for the storage part
+  AND `sellAtMarket(extractFromNearbyPallets(...))` for the physical pallets (native sell can't touch
+  them); DISTRIBUTE/DISCARD already flow through `node:extract` which includes nearby pallets. Stored
+  vs free-standing don't double-count (objectStorage keeps ABSTRACT wrappers, not vehicles).
 - **ProductionPoint fill types:** read the authoritative runtime SETS `pp.inputFillTypeIds` /
   `pp.outputFillTypeIds` ({[ftIndex]=true}, maintained by Engine for ProductionChainManager/HUD).
   Fallback to recipe defs `pp.productions[].inputs/outputs[].type` only if the sets are empty.

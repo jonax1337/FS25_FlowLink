@@ -199,38 +199,28 @@ function FlowNetwork:processOutput(node, output, nodeMap, feePerLiter)
     end
 
     if output.mode == FlowOutput.MODE_SELL then
+        local rate = output.ratePerHour
         if node.hasProduction then
-            -- Produktionen verkaufen nativ (DIRECT_SELL an der Ausgabe).
+            -- Storage-Output nativ direktverkaufen (an der Produktion).
             node:setProductionOutputSell(ft, true)
+            -- ZUSÄTZLICH freistehende Paletten (z.B. Wollballen der Presse) am
+            -- Markt verkaufen – die erfasst der native Direktverkauf NICHT.
+            local avail = node:getNearbyPalletLevel(ft)
+            if rate ~= nil then avail = math.min(avail, rate) end
+            if avail > 0.0001 then
+                output.lastMovedLiters = output.lastMovedLiters
+                    + self:sellAtMarket(node, ft, ftName, node:extractFromNearbyPallets(ft, avail))
+            end
             return
         end
         -- Nicht-Produktionen (Silo/Stall/Paletten/Objektlager/Misthaufen):
-        -- bis zur Menge/h entnehmen und zum Marktpreis gutschreiben.
+        -- alles bis zur Menge/h entnehmen und zum Marktpreis gutschreiben.
         node:setProductionOutputSell(ft, false)
         local available = node:getOutputLevel(ft)
-        if output.ratePerHour ~= nil then
-            available = math.min(available, output.ratePerHour)
-        end
-        if available <= 0.0001 then
-            return
-        end
-        local sold = node:extract(ft, available)
-        if sold > 0 then
-            local price = 0
-            local em = g_currentMission and g_currentMission.economyManager
-            if em ~= nil and em.getPricePerLiter ~= nil then
-                price = em:getPricePerLiter(ft) or 0
-            end
-            if price <= 0 then
-                local fillType = g_fillTypeManager:getFillTypeByIndex(ft)
-                price = (fillType and fillType.pricePerLiter) or 0
-            end
-            g_currentMission:addMoney(sold * price, node:getFarmId(), MoneyType.SOLD_PRODUCTS, true, true)
-            output.lastMovedLiters = output.lastMovedLiters + sold
-            if self.debugTick then
-                print(string.format("FLOWLINK_TICK: VERKAUF %s / %s: %.1f L @ %.3f = %.0f",
-                    node:getName(), ftName, sold, price, sold * price))
-            end
+        if rate ~= nil then available = math.min(available, rate) end
+        if available > 0.0001 then
+            output.lastMovedLiters = output.lastMovedLiters
+                + self:sellAtMarket(node, ft, ftName, node:extract(ft, available))
         end
         return
     end
@@ -350,6 +340,29 @@ function FlowNetwork:transfer(sourceNode, targetNode, fillTypeIndex, delta, feeP
     end
 
     return injected
+end
+
+-- Verkauft 'sold' Liter des Fill-Types zum Marktpreis (Gutschrift + Debug).
+-- Gibt die verkaufte Menge zurück (0 falls nichts).
+function FlowNetwork:sellAtMarket(node, ft, ftName, sold)
+    if sold == nil or sold <= 0 then
+        return 0
+    end
+    local price = 0
+    local em = g_currentMission and g_currentMission.economyManager
+    if em ~= nil and em.getPricePerLiter ~= nil then
+        price = em:getPricePerLiter(ft) or 0
+    end
+    if price <= 0 then
+        local fillType = g_fillTypeManager:getFillTypeByIndex(ft)
+        price = (fillType and fillType.pricePerLiter) or 0
+    end
+    g_currentMission:addMoney(sold * price, node:getFarmId(), MoneyType.SOLD_PRODUCTS, true, true)
+    if self.debugTick then
+        print(string.format("FLOWLINK_TICK: VERKAUF %s / %s: %.1f L @ %.3f = %.0f",
+            node:getName(), ftName, sold, price, sold * price))
+    end
+    return sold
 end
 
 -- Füllt den Wasser-Input einer Produktion auf und bucht Wasser zum Marktpreis
