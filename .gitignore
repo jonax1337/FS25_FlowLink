@@ -9,6 +9,10 @@ dataS/
 build/
 dist/
 
+# --- Icon-Toolchain (lokal; erzeugte .dds sind eingecheckt, venv nicht) ---
+.iconvenv/
+tools/_preview.png
+
 # --- OS / editor cruft ---
 Thumbs.db
 .DS_Store

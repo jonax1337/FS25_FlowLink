@@ -41,10 +41,15 @@
         <text name="flowlink_cycleTarget" text="Ziel wechseln"/>
         <text name="flowlink_cycleType" text="Typ wechseln"/>
         <text name="flowlink_cycleRate" text="Menge/h wechseln"/>
+        <text name="flowlink_ignoreBuilding" text="Gebäude ausblenden"/>
+        <text name="flowlink_showBuilding" text="Gebäude einblenden"/>
+        <text name="flowlink_viewActive" text="&gt;&gt; Aktive Gebäude"/>
+        <text name="flowlink_viewHidden" text="&gt;&gt; Ausgeblendete Gebäude"/>
         <text name="flowlink_mode_hold" text="Behalten"/>
         <text name="flowlink_mode_distribute" text="Verteilen"/>
         <text name="flowlink_mode_sell" text="Verkaufen"/>
         <text name="flowlink_mode_store" text="Lagern"/>
+        <text name="flowlink_mode_discard" text="Verwerfen"/>
         <text name="flowlink_noSources" text="Keine eigenen Anlagen mit Output gefunden."/>
         <text name="flowlink_noTargets" text="Keine passende Ziel-Anlage für diese Ware."/>
         <text name="ui_flowLinkPage" text="FlowLink"/>

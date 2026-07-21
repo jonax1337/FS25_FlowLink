@@ -155,7 +155,74 @@ function FlowLinkMain:registerConsoleCommands()
     addConsoleCommand("flowLinkTick", "Löst sofort einen Verteil-Tick aus.", "consoleTick", self)
     addConsoleCommand("flowLinkInspectStorage", "Debug: Ballenlager-Objekt ausgeben: flowLinkInspectStorage <nodeIdx>", "consoleInspectStorage", self)
     addConsoleCommand("flowLinkStorages", "Listet alle Ballen-/Palettenlager mit Index + Objektzahl.", "consoleStorages", self)
+    addConsoleCommand("flowLinkInspectNode", "Debug: Spec-Flags/Produktion/Paletten eines Gebäudes: flowLinkInspectNode <nodeIdx>", "consoleInspectNode", self)
+    addConsoleCommand("flowLinkTargets", "Debug: mögliche Ziele für ein Gut: flowLinkTargets <nodeIdx> <fillType>", "consoleTargets", self)
+    addConsoleCommand("flowLinkScan", "Debug: alle Produktions-Placeables + warum eins fehlt.", "consoleScan", self)
+    addConsoleCommand("flowLinkDump", "Debug ALLES: komplette spec_-Liste eines Gebäudes: flowLinkDump <Namensteil>", "consoleDump", self)
+    addConsoleCommand("flowLinkFind", "Debug: wo steckt ein Gut? flowLinkFind <Text im Fill-Type>", "consoleFind", self)
+    addConsoleCommand("flowLinkIgnore", "Gebäude ausblenden (nach Index): flowLinkIgnore <nodeIdx>", "consoleIgnore", self)
+    addConsoleCommand("flowLinkIgnoreName", "Alle Gebäude mit Namensteil ausblenden: flowLinkIgnoreName <Text>", "consoleIgnoreName", self)
+    addConsoleCommand("flowLinkIgnored", "Listet ausgeblendete Gebäude.", "consoleIgnored", self)
+    addConsoleCommand("flowLinkUnignore", "Ausblendung aufheben (Namensteil oder 'all'): flowLinkUnignore <Text|all>", "consoleUnignore", self)
     FlowLinkMain.consoleRegistered = true
+end
+
+-- Diagnose: warum zeigt ein Gebäude keine/falsche Outputs? Dumpt Spec-Flags,
+-- UniqueId, Produktions-Fill-Type-Sets und (falls Stall) den Paletten-Spawner.
+function FlowLinkMain:consoleInspectNode(nodeIdxStr)
+    local nodeIdx = tonumber(nodeIdxStr)
+    if nodeIdx == nil then
+        return "Nutzung: flowLinkInspectNode <nodeIdx> (Index aus flowLinkNodes)"
+    end
+    local nodes = self.network:getSortedNodes(self:getPlayerFarmId())
+    local node = nodes[nodeIdx]
+    if node == nil then
+        return "Ungültiger Index (siehe flowLinkNodes)."
+    end
+    local p = node.placeable
+    print(string.format("FLOWLINK_NODE: [%d] %s  uniqueId=%s", nodeIdx, node:getName(), tostring(node:getUniqueId())))
+    print(string.format("FLOWLINK_NODE: flags production=%s silo=%s husbandry=%s husbandryFood=%s objectStorage=%s manureHeap=%s",
+        tostring(node.hasProduction), tostring(node.hasSilo), tostring(node.hasHusbandry),
+        tostring(node.hasHusbandryFood), tostring(node.hasObjectStorage), tostring(node.hasManureHeap)))
+
+    if node.hasProduction then
+        local pp = node:getProductionPoint()
+        local nProd = (pp and pp.productions) and #pp.productions or 0
+        local function keys(t)
+            local s = {}
+            if type(t) == "table" then
+                for k in pairs(t) do
+                    table.insert(s, g_fillTypeManager:getFillTypeNameByIndex(k) or tostring(k))
+                end
+            end
+            return #s > 0 and table.concat(s, ",") or "-"
+        end
+        print(string.format("FLOWLINK_NODE: production #productions=%d inputFillTypeIds=[%s] outputFillTypeIds=[%s]",
+            nProd, keys(pp and pp.inputFillTypeIds), keys(pp and pp.outputFillTypeIds)))
+        if pp and pp.productions then
+            for i, prod in ipairs(pp.productions) do
+                local ins, outs = {}, {}
+                for _, e in ipairs(prod.inputs or {}) do table.insert(ins, tostring(e.type)) end
+                for _, e in ipairs(prod.outputs or {}) do table.insert(outs, tostring(e.type)) end
+                print(string.format("FLOWLINK_NODE:   prod[%d] id=%s in={%s} out={%s}",
+                    i, tostring(prod.id), table.concat(ins, ","), table.concat(outs, ",")))
+            end
+        end
+    end
+
+    local hp = p.spec_husbandryPallets
+    if hp ~= nil then
+        local parts = {}
+        for _, ft in ipairs(hp.fillTypes or {}) do
+            table.insert(parts, string.format("%s: fill=%.0f pending=%.0f",
+                g_fillTypeManager:getFillTypeNameByIndex(ft) or tostring(ft),
+                (hp.fillLevels and hp.fillLevels[ft]) or 0,
+                (hp.pendingLiters and hp.pendingLiters[ft]) or 0))
+        end
+        print("FLOWLINK_NODE: husbandryPallets -> " .. (#parts > 0 and table.concat(parts, " | ") or "keine fillTypes"))
+    end
+
+    return "FLOWLINK_NODE: Details siehe log.txt"
 end
 
 function FlowLinkMain:consoleStorages()
@@ -189,14 +256,31 @@ function FlowLinkMain:consoleInspectStorage(nodeIdxStr)
         return "Gebäude ist kein Ballen-/Palettenlager."
     end
     local spec = node.placeable.spec_objectStorage
-    local obj = spec and spec.storedObjects and spec.storedObjects[1]
-    if obj == nil then
+    local list = spec and spec.storedObjects
+    if list == nil or #list == 0 then
         return "Lager leer — bitte einen Ballen/Palette einlagern und erneut versuchen."
     end
-    print("FLOWLINK_INSPECT: numStored=" .. tostring(spec.numStoredObjects))
-    if DebugUtil ~= nil and DebugUtil.printTableRecursively ~= nil then
-        DebugUtil.printTableRecursively(obj, "  obj.", 0, 2)
+    print(string.format("FLOWLINK_INSPECT: numStored=%s, storedObjects=%d",
+        tostring(spec.numStoredObjects), #list))
+
+    -- Pro Objektklasse EIN Beispiel dumpen (bei gemischten Lagern Ballen+Palette),
+    -- damit die Palette nicht verpasst wird. Klassenname über den Wrapper selbst.
+    local classCount, classExample = {}, {}
+    for _, obj in ipairs(list) do
+        local cls = obj.REFERENCE_CLASS_NAME
+            or (ClassUtil ~= nil and ClassUtil.getClassNameByObject ~= nil
+                and ClassUtil.getClassNameByObject(obj))
+            or "?"
+        classCount[cls] = (classCount[cls] or 0) + 1
+        classExample[cls] = classExample[cls] or obj
     end
+    for cls, obj in pairs(classExample) do
+        print(string.format("FLOWLINK_INSPECT: --- Klasse '%s' (%dx) ---", cls, classCount[cls]))
+        if DebugUtil ~= nil and DebugUtil.printTableRecursively ~= nil then
+            DebugUtil.printTableRecursively(obj, "  obj.", 0, 3)
+        end
+    end
+
     local levels = node:getObjectStorageLevels()
     local parts = {}
     for ft, l in pairs(levels) do
@@ -260,15 +344,331 @@ local function resolveNodeAndFillType(self, nodeIdxStr, fillTypeName)
     return node, ft, nodes, nil
 end
 
+-- Diagnose: ALLE Placeables kategorisieren, die Güter aufnehmen/abgeben könnten.
+-- Zeigt pro Gebäude die erkannten Specs + ob FlowLink es als Node führt. So
+-- sieht man, welche Spec ein "Wolle rein"-Gebäude nutzt (Factory? Verkauf?).
+function FlowLinkMain:consoleScan()
+    local mission = g_currentMission
+    if mission == nil or mission.placeableSystem == nil then
+        return "FlowLink: keine placeableSystem."
+    end
+    local playerFarm = self:getPlayerFarmId()
+
+    -- Spec-Kandidaten: Name -> Test. "*" markiert von FlowLink unterstützte.
+    local specs = {
+        { "production*", function(p) return (p.spec_productionPoint ~= nil and p.spec_productionPoint.productionPoint ~= nil)
+            or (p.spec_extendedProductionPoint ~= nil and p.spec_extendedProductionPoint.productionPoint ~= nil) end },
+        { "factory*",    function(p) return p.spec_factory ~= nil and p.spec_factory.storage ~= nil end },
+        { "silo*",       function(p) return p.spec_silo ~= nil end },
+        { "husbandry*",  function(p) return p.spec_husbandry ~= nil end },
+        { "husbPallets*",function(p) return p.spec_husbandryPallets ~= nil end },
+        { "objectStore*",function(p) return p.spec_objectStorage ~= nil end },
+        { "manureHeap*", function(p) return p.spec_manureHeap ~= nil end },
+        { "SELLING(n/a)",function(p) return p.spec_sellingStation ~= nil end },
+        { "BUYING(n/a)", function(p) return p.spec_buyingStation ~= nil end },
+        { "greenhouse?", function(p) return p.spec_greenhouse ~= nil end },
+        { "beehive?",    function(p) return p.spec_beehive ~= nil end },
+    }
+
+    local lines = { string.format("FlowLink SCAN (playerFarm=%s; '*'=unterstützt):", tostring(playerFarm)) }
+    local nRelevant, nSupported = 0, 0
+    for _, p in ipairs(mission.placeableSystem.placeables) do
+        local found = {}
+        for _, sp in ipairs(specs) do
+            if sp[2](p) then table.insert(found, sp[1]) end
+        end
+        if #found > 0 then
+            nRelevant = nRelevant + 1
+            local name = (p.getName and p:getName()) or "?"
+            local owner = (p.getOwnerFarmId and p:getOwnerFarmId()) or "?"
+            local node = FlowNode.tryCreate(p)
+            local mine = (owner == playerFarm)
+            if node ~= nil and mine then nSupported = nSupported + 1 end
+            local flag = node ~= nil and "NODE" or "----"
+            if owner ~= playerFarm then flag = flag .. "/fremd(" .. tostring(owner) .. ")" end
+            table.insert(lines, string.format("  %-22s %-18s [%s]", name:sub(1, 22),
+                table.concat(found, ","), flag))
+        end
+    end
+    table.insert(lines, string.format("-> %d güter-relevante Gebäude, davon %d als FlowLink-Node (deine Farm).",
+        nRelevant, nSupported))
+    print(table.concat(lines, "\n"))
+    return string.format("FlowLink SCAN: %d relevante Gebäude (Details im log.txt).", nRelevant)
+end
+
+-- ALLES-IN-EINEM-DIAGNOSE. OHNE Argument: dumpt ALLE deine eigenen Gebäude mit
+-- kompletter spec_-Liste + In/Outputs + Produktions-Hinweisen, plus am Ende eine
+-- Übersicht aller vorkommenden Specs (markiert nicht-unterstützte). MIT Argument:
+-- nur Gebäude, deren Name den Text enthält (auch fremde Farmen). So sehen wir
+-- ohne Raten, welche Spezialisierung ein unbekanntes "Produktions"-Gebäude nutzt.
+FlowLinkMain.SUPPORTED_SPECS = {
+    productionPoint = true, extendedProductionPoint = true, factory = true,
+    silo = true, husbandry = true, husbandryFood = true, husbandryPallets = true,
+    husbandryMilk = true, husbandryLiquidManure = true, husbandryStraw = true,
+    husbandryWater = true, objectStorage = true, manureHeap = true,
+}
+
+function FlowLinkMain:consoleDump(nameSub)
+    local mission = g_currentMission
+    if mission == nil or mission.placeableSystem == nil then
+        return "FlowLink: keine placeableSystem."
+    end
+    local playerFarm = self:getPlayerFarmId()
+    local needle = (nameSub ~= nil and nameSub ~= "") and nameSub:lower() or nil
+    local hits = 0
+    local specSeen = {}   -- specName -> Anzahl Gebäude (deine Farm)
+    local out = { string.format("FlowLink DUMP (playerFarm=%s%s):",
+        tostring(playerFarm), needle and (", Filter='" .. nameSub .. "'") or ", ALLE eigenen") }
+
+    for _, p in ipairs(mission.placeableSystem.placeables) do
+        local name = (p.getName and p:getName()) or ""
+        local owner = (p.getOwnerFarmId and p:getOwnerFarmId()) or nil
+
+        -- spec_-Schlüssel sammeln.
+        local specs = {}
+        for k in pairs(p) do
+            if type(k) == "string" and k:sub(1, 5) == "spec_" then
+                table.insert(specs, k:sub(6))
+            end
+        end
+        table.sort(specs)
+
+        -- Auswahl: mit Filter -> Namensteil (jede Farm); ohne -> nur eigene Farm
+        -- und nur Gebäude, die überhaupt irgendeine spec_ haben.
+        local include
+        if needle ~= nil then
+            include = name ~= "" and name:lower():find(needle, 1, true) ~= nil
+        else
+            include = (owner == playerFarm) and #specs > 0
+        end
+
+        if include then
+            hits = hits + 1
+            local node = FlowNode.tryCreate(p)
+
+            -- unbekannte (nicht unterstützte) Specs markieren.
+            local marked = {}
+            for _, sName in ipairs(specs) do
+                if needle == nil and owner == playerFarm then
+                    specSeen[sName] = (specSeen[sName] or 0) + 1
+                end
+                table.insert(marked, FlowLinkMain.SUPPORTED_SPECS[sName] and sName or (sName .. "(?)"))
+            end
+
+            table.insert(out, string.format("--- %s  (owner=%s, %s) ---",
+                name ~= "" and name or "?", tostring(owner), node ~= nil and "NODE" or "nicht erkannt"))
+            table.insert(out, "  specs: " .. table.concat(marked, ", "))
+
+            if node ~= nil then
+                local o = {}
+                for _, e in ipairs(node:getOutputs()) do
+                    table.insert(o, string.format("%s=%d",
+                        g_fillTypeManager:getFillTypeNameByIndex(e.fillTypeIndex) or "?", math.floor(e.level or 0)))
+                end
+                local ins = {}
+                for _, e in ipairs(node:getInputs()) do
+                    table.insert(ins, string.format("%s(frei %d)",
+                        g_fillTypeManager:getFillTypeNameByIndex(e.fillTypeIndex) or "?", math.floor(e.freeCapacity or 0)))
+                end
+                table.insert(out, "  OUT: " .. (#o > 0 and table.concat(o, ", ") or "-"))
+                table.insert(out, "  IN : " .. (#ins > 0 and table.concat(ins, ", ") or "-"))
+            end
+
+            local pp = p.spec_productionPoint and p.spec_productionPoint.productionPoint
+            if pp ~= nil then
+                table.insert(out, string.format("  productionPoint: JA (productions=%d)",
+                    pp.productions and #pp.productions or 0))
+            elseif p.spec_productionPoint ~= nil then
+                table.insert(out, "  spec_productionPoint da, aber .productionPoint == nil")
+            end
+        end
+    end
+
+    -- Übersicht: welche Specs kommen bei dir vor, welche kann FlowLink (noch) nicht?
+    if needle == nil then
+        local supported, unknown = {}, {}
+        for sName, cnt in pairs(specSeen) do
+            local entry = string.format("%s x%d", sName, cnt)
+            if FlowLinkMain.SUPPORTED_SPECS[sName] then
+                table.insert(supported, entry)
+            else
+                table.insert(unknown, entry)
+            end
+        end
+        table.sort(supported); table.sort(unknown)
+        table.insert(out, "==== SPEC-ÜBERSICHT (deine Farm) ====")
+        table.insert(out, "  unterstützt: " .. (table.concat(supported, ", ")))
+        table.insert(out, "  NICHT unterstützt (Kandidaten für Anbindung): "
+            .. (#unknown > 0 and table.concat(unknown, ", ") or "-- keine --"))
+    end
+
+    if hits == 0 then
+        return "FlowLink DUMP: nichts gefunden."
+    end
+    print(table.concat(out, "\n"))
+    return string.format("FlowLink DUMP: %d Gebäude ausgegeben (Details im log.txt).", hits)
+end
+
+-- Blendet das Gebäude mit dem angegebenen Index (aus flowLinkNodes) aus.
+function FlowLinkMain:consoleIgnore(nodeIdxStr)
+    local nodeIdx = tonumber(nodeIdxStr)
+    if nodeIdx == nil then
+        return "Nutzung: flowLinkIgnore <nodeIdx> (Index aus flowLinkNodes)"
+    end
+    local node = self.network:getSortedNodes(self:getPlayerFarmId())[nodeIdx]
+    if node == nil then
+        return "Ungültiger Index (siehe flowLinkNodes)."
+    end
+    self.network:setIgnored(node:getUniqueId(), node:getName(), true)
+    return string.format("FlowLink: '%s' ausgeblendet.", node:getName())
+end
+
+-- Blendet ALLE eigenen Gebäude aus, deren Name den Text enthält (z.B. "Dorfbewohner").
+function FlowLinkMain:consoleIgnoreName(sub)
+    if sub == nil or sub == "" then
+        return "Nutzung: flowLinkIgnoreName <Text>  (z.B. flowLinkIgnoreName Dorfbewohner)"
+    end
+    local needle = sub:lower()
+    local n = 0
+    for _, node in ipairs(self.network:getSortedNodes(self:getPlayerFarmId())) do
+        local name = node:getName() or ""
+        if name:lower():find(needle, 1, true) then
+            self.network:setIgnored(node:getUniqueId(), name, true)
+            n = n + 1
+        end
+    end
+    return string.format("FlowLink: %d Gebäude mit '%s' ausgeblendet.", n, sub)
+end
+
+function FlowLinkMain:consoleIgnored()
+    local lines = {}
+    for _, name in pairs(self.network.ignoredNodes) do
+        table.insert(lines, "  " .. tostring(name))
+    end
+    if #lines == 0 then
+        return "FlowLink: keine ausgeblendeten Gebäude."
+    end
+    table.sort(lines)
+    table.insert(lines, 1, string.format("FlowLink: %d ausgeblendete Gebäude:", #lines))
+    return table.concat(lines, "\n")
+end
+
+-- Hebt Ausblendung auf: nach Namensteil des gespeicherten Namens, oder 'all'.
+function FlowLinkMain:consoleUnignore(sub)
+    if sub == nil or sub == "" then
+        return "Nutzung: flowLinkUnignore <Text|all>"
+    end
+    local n = 0
+    if sub:lower() == "all" then
+        for id in pairs(self.network.ignoredNodes) do
+            self.network.ignoredNodes[id] = nil
+            n = n + 1
+        end
+    else
+        local needle = sub:lower()
+        for id, name in pairs(self.network.ignoredNodes) do
+            if tostring(name):lower():find(needle, 1, true) then
+                self.network.ignoredNodes[id] = nil
+                n = n + 1
+            end
+        end
+    end
+    return string.format("FlowLink: Ausblendung für %d Gebäude aufgehoben.", n)
+end
+
+-- Trace: WO steckt ein Gut gerade? Findet alle Fill-Types, deren Name den Text
+-- enthält, und zeigt pro Gut: welche Gebäude es HABEN (Level>0) und welche es
+-- ANNEHMEN (freie Kapazität). Ideal um Ketten wie Wolle (SHEEPWOOL_*) zu folgen.
+function FlowLinkMain:consoleFind(sub)
+    if sub == nil or sub == "" then
+        return "Nutzung: flowLinkFind <Text im Fill-Type>  (z.B. flowLinkFind wool)"
+    end
+    local needle = sub:lower()
+    local nodes = self.network:getSortedNodes(self:getPlayerFarmId())
+
+    -- passende Fill-Types über die vorhandenen Node-Outputs/-Inputs sammeln.
+    local fts = {}
+    local function consider(ft)
+        local nm = g_fillTypeManager:getFillTypeNameByIndex(ft)
+        if nm ~= nil and nm:lower():find(needle, 1, true) then fts[ft] = nm end
+    end
+    for _, node in ipairs(nodes) do
+        for _, e in ipairs(node:getOutputs()) do consider(e.fillTypeIndex) end
+        for _, e in ipairs(node:getInputs()) do consider(e.fillTypeIndex) end
+    end
+
+    local out = { string.format("FlowLink FIND '%s':", sub) }
+    local any = false
+    for ft, nm in pairs(fts) do
+        any = true
+        local has, takes = {}, {}
+        for _, node in ipairs(nodes) do
+            local lvl = node:getOutputLevel(ft)
+            if lvl and lvl > 0.5 then
+                table.insert(has, string.format("%s=%d", node:getName(), math.floor(lvl)))
+            end
+            if node:supportsInput(ft) then
+                local free = node:getInputFreeCapacity(ft)
+                if free and free > 0.5 then
+                    table.insert(takes, string.format("%s(frei %d)", node:getName(), math.floor(free)))
+                end
+            end
+        end
+        table.insert(out, string.format("  [%s]", nm))
+        table.insert(out, "     HAT:   " .. (#has > 0 and table.concat(has, ", ") or "-- nirgends --"))
+        table.insert(out, "     NIMMT: " .. (#takes > 0 and table.concat(takes, ", ") or "-- niemand --"))
+    end
+    if not any then
+        return string.format("FlowLink FIND: kein Fill-Type mit '%s' bei deinen Gebäuden.", sub)
+    end
+    print(table.concat(out, "\n"))
+    return "FlowLink FIND: Details im log.txt."
+end
+
+-- Diagnose: welche Ziele findet FlowLink für <nodeIdx> + <fillType>?
+-- Beantwortet "kann Wolle in Produktion X / Mist in die BGA fließen?".
+function FlowLinkMain:consoleTargets(nodeIdxStr, fillTypeName)
+    local node, ft, nodeList, err = resolveNodeAndFillType(self, nodeIdxStr, fillTypeName)
+    if node == nil then
+        return "FlowLink: " .. err
+    end
+    local ftTitle = g_fillTypeManager:getFillTypeTitleByIndex(ft) or "?"
+    local nodeMap = self.network:buildNodeMap()
+    local farmId = node:getFarmId()
+    local sourceId = node:getUniqueId()
+
+    -- Alle eigenen Gebäude prüfen, die diesen Fill-Type als Input annehmen.
+    local rows = {}
+    for _, other in pairs(nodeMap) do
+        if other:getUniqueId() ~= sourceId and other:getFarmId() == farmId
+            and other:supportsInput(ft) then
+            local free = other:getInputFreeCapacity(ft)
+            table.insert(rows, { name = other:getName(), free = free })
+        end
+    end
+    table.sort(rows, function(a, b) return a.free > b.free end)
+
+    if #rows == 0 then
+        return string.format("FlowLink: KEIN eigenes Gebäude nimmt '%s' als Input an. "
+            .. "-> Verteilen findet kein Ziel (Gut wird evtl. nur per Hand/Trigger angenommen).", ftTitle)
+    end
+    local lines = { string.format("FlowLink: Mögliche Ziele für '%s' (freie Kapazität):", ftTitle) }
+    for _, r in ipairs(rows) do
+        table.insert(lines, string.format("  %s  (frei: %d L)%s",
+            r.name, math.floor(r.free), r.free <= 0.0001 and "  <- VOLL, wird übersprungen" or ""))
+    end
+    return table.concat(lines, "\n")
+end
+
 function FlowLinkMain:consoleMode(nodeIdxStr, fillTypeName, mode)
     local node, ft, _, err = resolveNodeAndFillType(self, nodeIdxStr, fillTypeName)
     if node == nil then
         return "FlowLink: " .. err
     end
     mode = mode and mode:lower() or ""
-    local valid = { hold = true, distribute = true, sell = true, store = true }
+    local valid = { hold = true, distribute = true, sell = true, store = true, discard = true }
     if not valid[mode] then
-        return "Modus muss sein: hold | distribute | sell | store"
+        return "Modus muss sein: hold | distribute | sell | store | discard"
     end
     if not node:supportsOutput(ft) then
         return "FlowLink: Dieses Gebäude liefert diesen Fill-Type nicht."

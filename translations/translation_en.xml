@@ -41,10 +41,15 @@
         <text name="flowlink_cycleTarget" text="Change target"/>
         <text name="flowlink_cycleType" text="Change type"/>
         <text name="flowlink_cycleRate" text="Change rate/h"/>
+        <text name="flowlink_ignoreBuilding" text="Hide building"/>
+        <text name="flowlink_showBuilding" text="Show building"/>
+        <text name="flowlink_viewActive" text="&gt;&gt; Active buildings"/>
+        <text name="flowlink_viewHidden" text="&gt;&gt; Hidden buildings"/>
         <text name="flowlink_mode_hold" text="Hold"/>
         <text name="flowlink_mode_distribute" text="Distribute"/>
         <text name="flowlink_mode_sell" text="Sell"/>
         <text name="flowlink_mode_store" text="Store"/>
+        <text name="flowlink_mode_discard" text="Discard"/>
         <text name="flowlink_noSources" text="No owned facilities with an output found."/>
         <text name="flowlink_noTargets" text="No matching target facility for these goods."/>
         <text name="ui_flowLinkPage" text="FlowLink"/>

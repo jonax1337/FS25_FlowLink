@@ -77,27 +77,42 @@ function FlowNode.tryCreate(placeable)
         return nil
     end
 
-    local hasProduction = placeable.spec_productionPoint ~= nil
-        and placeable.spec_productionPoint.productionPoint ~= nil
+    -- Basis-Produktion ODER Mod-Produktionen, die ProductionPoint erweitern
+    -- (z.B. FS25_HofBergmann.extendedProductionPoint -> ExtendedProductionPoint,
+    --  eine ProductionPoint-Subklasse mit gleichem storage/inputFillTypeIds/…).
+    local hasProduction = (placeable.spec_productionPoint ~= nil
+            and placeable.spec_productionPoint.productionPoint ~= nil)
+        or (placeable.spec_extendedProductionPoint ~= nil
+            and placeable.spec_extendedProductionPoint.productionPoint ~= nil)
+    -- Factory: eigene Produktions-Spec (viele Modded-Map-"Produktionen"). Hat
+    -- ein Storage + placeable.input/outputFillTypeIdsArray, sonst wie Produktion.
+    local hasFactory = placeable.spec_factory ~= nil
+        and placeable.spec_factory.storage ~= nil
     local hasSilo = placeable.spec_silo ~= nil
         and placeable.spec_silo.storages ~= nil
     local hasHusbandry = placeable.spec_husbandry ~= nil
     local hasHusbandryFood = placeable.spec_husbandryFood ~= nil
+    -- Physischer Paletten-Spawner der Ställe (Wolle/Eier/Honig) – eigene Quelle,
+    -- KEIN Storage-Füllstand.
+    local hasHusbandryPallets = placeable.spec_husbandryPallets ~= nil
+        and placeable.spec_husbandryPallets.fillTypes ~= nil
     local hasObjectStorage = placeable.spec_objectStorage ~= nil
     local hasManureHeap = placeable.spec_manureHeap ~= nil
         and placeable.spec_manureHeap.manureHeap ~= nil
 
-    if not (hasProduction or hasSilo or hasHusbandry or hasHusbandryFood
-        or hasObjectStorage or hasManureHeap) then
+    if not (hasProduction or hasFactory or hasSilo or hasHusbandry or hasHusbandryFood
+        or hasHusbandryPallets or hasObjectStorage or hasManureHeap) then
         return nil
     end
 
     local self = setmetatable({}, FlowNode_mt)
     self.placeable = placeable
     self.hasProduction = hasProduction
+    self.hasFactory = hasFactory
     self.hasSilo = hasSilo
     self.hasHusbandry = hasHusbandry
     self.hasHusbandryFood = hasHusbandryFood
+    self.hasHusbandryPallets = hasHusbandryPallets
     self.hasObjectStorage = hasObjectStorage
     self.hasManureHeap = hasManureHeap
     -- { [fillTypeIndex] = true } der transportierbaren Stall-Outputs / -Inputs.
@@ -170,11 +185,16 @@ function FlowNode:setProductionOutputSell(fillTypeIndex, sell)
     return true
 end
 
--- Store-Vorschaubild des Placeables (für Listen-Icons). nil falls nicht vorhanden.
+-- Store-Vorschaubild des Placeables (für Listen-Icons). nil falls nicht
+-- vorhanden ODER die Datei fehlt (manche Mod-Gebäude referenzieren ein nicht
+-- existierendes .dds -> das würde sonst Ladefehler werfen).
 function FlowNode:getIconFilename()
     local p = self.placeable
     if p.storeItem ~= nil and p.storeItem.imageFilename ~= nil then
-        return p.storeItem.imageFilename
+        local f = p.storeItem.imageFilename
+        if fileExists == nil or fileExists(f) then
+            return f
+        end
     end
     return nil
 end
@@ -211,26 +231,96 @@ end
 -- ---------------------------------------------------------------------------
 
 function FlowNode:getProductionPoint()
-    return self.placeable.spec_productionPoint.productionPoint
+    local sp = self.placeable.spec_productionPoint
+    if sp ~= nil and sp.productionPoint ~= nil then
+        return sp.productionPoint
+    end
+    local ep = self.placeable.spec_extendedProductionPoint
+    if ep ~= nil then
+        return ep.productionPoint
+    end
+    return nil
+end
+
+-- Storage einer Factory-Spec (nil falls keine Factory).
+function FlowNode:getFactoryStorage()
+    local spec = self.placeable.spec_factory
+    return spec and spec.storage
+end
+
+-- Schaltet alle Produktionslinien dieses Produktions-Nodes EIN (damit eine von
+-- FlowLink gefütterte Produktion – z.B. Waschmaschine – auch losläuft).
+function FlowNode:ensureProductionsActive()
+    if not self.hasProduction then
+        return
+    end
+    local pp = self:getProductionPoint()
+    if pp == nil or pp.productions == nil or pp.setProductionState == nil then
+        return
+    end
+    for _, prod in ipairs(pp.productions) do
+        if prod.id ~= nil and pp.getIsProductionEnabled ~= nil then
+            if not pp:getIsProductionEnabled(prod.id) then
+                pp:setProductionState(prod.id, true)
+            end
+        elseif prod.id ~= nil then
+            pp:setProductionState(prod.id, true)
+        end
+    end
+end
+
+-- Füllt den WATER-Input dieses Nodes bis zur freien Kapazität auf und gibt die
+-- zugefüllte Menge zurück (für Produktionen, die Wasser brauchen, z.B. Waschen).
+-- Gebühr bucht der Aufrufer.
+function FlowNode:supplyWater()
+    if FillType == nil or FillType.WATER == nil then
+        return 0
+    end
+    local ft = FillType.WATER
+    if not self:supportsInput(ft) then
+        return 0
+    end
+    local free = self:getInputFreeCapacity(ft)
+    if free <= 0.0001 then
+        return 0
+    end
+    return self:inject(ft, free)
 end
 
 -- Sammelt {[fillTypeIndex]=true} für Produktions-Inputs bzw. -Outputs.
+-- Primär über die autoritativen Laufzeit-Sets des ProductionPoint
+-- (pp.inputFillTypeIds / pp.outputFillTypeIds), die die Engine selbst pflegt
+-- (z.B. für ProductionChainManager + HUD). Fallback: die Rezept-Definitionen
+-- (pp.productions[].inputs/outputs mit .type) — falls die Sets fehlen.
 function FlowNode:collectProductionFillTypes(wantOutputs)
     local result = {}
     local pp = self:getProductionPoint()
-    if pp == nil or pp.productions == nil then
+    if pp == nil then
         return result
     end
-    for _, production in ipairs(pp.productions) do
-        local list = wantOutputs and production.outputs or production.inputs
-        if list ~= nil then
-            for _, entry in ipairs(list) do
-                if entry.type ~= nil then
-                    result[entry.type] = true
+
+    -- 1) Autoritative Sets (Schlüssel = fillTypeIndex).
+    local ids = wantOutputs and pp.outputFillTypeIds or pp.inputFillTypeIds
+    if type(ids) == "table" then
+        for fillTypeIndex in pairs(ids) do
+            result[fillTypeIndex] = true
+        end
+    end
+
+    -- 2) Fallback über die Rezept-Definitionen.
+    if next(result) == nil and pp.productions ~= nil then
+        for _, production in ipairs(pp.productions) do
+            local list = wantOutputs and production.outputs or production.inputs
+            if list ~= nil then
+                for _, entry in ipairs(list) do
+                    if entry.type ~= nil then
+                        result[entry.type] = true
+                    end
                 end
             end
         end
     end
+
     return result
 end
 
@@ -334,6 +424,99 @@ function FlowNode:extractFromObjectStorage(fillTypeIndex, liters)
 end
 
 -- ---------------------------------------------------------------------------
+-- Husbandry-Paletten (Wolle/Eier/Honig) — nur als Quelle (physische Paletten)
+-- ---------------------------------------------------------------------------
+
+-- Radius (m) um das Gebäude, in dem freistehende Paletten als "zu diesem
+-- Gebäude gehörend" eingesammelt werden. Wolle/Eier landen als PHYSISCHE
+-- Paletten, die frei im Stall herumstehen und NICHT mehr vom Spawner getrackt
+-- werden — deshalb scannen wir die Welt nach Paletten des Fill-Types statt
+-- spec.pallets/fillLevels (die nur die aktuell am Spawner stehenden zählen).
+FlowNode.PALLET_PICKUP_RADIUS = 45
+
+-- Ruft fn(pallet, fillUnitIndex) für jede eigene, freistehende Palette des
+-- Fill-Types im Umkreis des Gebäudes auf.
+function FlowNode:forEachNearbyPallet(fillTypeIndex, fn)
+    local mission = g_currentMission
+    local vs = mission and mission.vehicleSystem
+    local list = vs and vs.vehicles
+    if list == nil then
+        return
+    end
+    local bx, bz = self:getPosition()
+    local farmId = self:getFarmId()
+    local r2 = FlowNode.PALLET_PICKUP_RADIUS * FlowNode.PALLET_PICKUP_RADIUS
+
+    for _, v in ipairs(list) do
+        local ps = v ~= nil and v.spec_pallet
+        local fu = ps and ps.fillUnitIndex
+        if fu ~= nil and v.getFillUnitFillType ~= nil
+            and v:getFillUnitFillType(fu) == fillTypeIndex then
+            -- nur eigene / unbesitzte Paletten (0 = unbesitzt)
+            local owner = v.getOwnerFarmId and v:getOwnerFarmId() or nil
+            if owner == nil or owner == 0 or owner == farmId then
+                local node = v.rootNode
+                if node ~= nil and entityExists ~= nil and entityExists(node) then
+                    local x, _, z = getWorldTranslation(node)
+                    local dx, dz = x - bx, z - bz
+                    if (dx * dx + dz * dz) <= r2 then
+                        fn(v, fu)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- Gesamtliter eines Paletten-Fill-Types in freistehenden Paletten am Gebäude.
+function FlowNode:getHusbandryPalletLevel(fillTypeIndex)
+    if not self.hasHusbandryPallets then
+        return 0
+    end
+    local total = 0
+    self:forEachNearbyPallet(fillTypeIndex, function(v, fu)
+        total = total + (v:getFillUnitFillLevel(fu) or 0)
+    end)
+    return total
+end
+
+-- Entnimmt bis zu 'liters' aus den freistehenden Paletten am Gebäude. Paletten
+-- unterstützen partielle Füllstände: exakt abziehen, geleerte Paletten löschen.
+function FlowNode:extractFromHusbandryPallets(fillTypeIndex, liters)
+    if not self.hasHusbandryPallets then
+        return 0
+    end
+    local mission = g_currentMission
+    if mission == nil or not mission:getIsServer() then
+        return 0
+    end
+    local farmId = self:getFarmId()
+    local removed = 0
+    local emptied = {}
+
+    self:forEachNearbyPallet(fillTypeIndex, function(v, fu)
+        if removed >= liters - 0.001 then
+            return
+        end
+        local avail = v:getFillUnitFillLevel(fu) or 0
+        local take = math.min(liters - removed, avail)
+        if take > 0 and v.addFillUnitFillLevel ~= nil then
+            local delta = v:addFillUnitFillLevel(farmId, fu, -take, fillTypeIndex, ToolType.UNDEFINED)
+            removed = removed + math.abs(delta or 0)
+            if (v:getFillUnitFillLevel(fu) or 0) <= 0.001 then
+                table.insert(emptied, v)
+            end
+        end
+    end)
+
+    -- Geleerte Paletten aus der Welt entfernen.
+    for _, v in ipairs(emptied) do
+        if type(v.delete) == "function" then v:delete() end
+    end
+    return removed
+end
+
+-- ---------------------------------------------------------------------------
 -- Outputs (was aus diesem Node rausfließen kann)
 -- ---------------------------------------------------------------------------
 
@@ -347,6 +530,11 @@ function FlowNode:getOutputLevel(fillTypeIndex)
         end
     end
 
+    if self.hasFactory then
+        local st = self:getFactoryStorage()
+        if st ~= nil then level = level + st:getFillLevel(fillTypeIndex) end
+    end
+
     if self.hasSilo then
         for _, storage in ipairs(self.placeable.spec_silo.storages) do
             level = level + storage:getFillLevel(fillTypeIndex)
@@ -358,6 +546,10 @@ function FlowNode:getOutputLevel(fillTypeIndex)
         if p.getHusbandryFillLevel ~= nil then
             level = level + (p:getHusbandryFillLevel(fillTypeIndex) or 0)
         end
+    end
+
+    if self.hasHusbandryPallets then
+        level = level + self:getHusbandryPalletLevel(fillTypeIndex)
     end
 
     if self.hasObjectStorage then
@@ -388,6 +580,11 @@ function FlowNode:getOutputs()
             add(fillTypeIndex)
         end
     end
+    if self.hasFactory then
+        for _, fillTypeIndex in ipairs(self.placeable.outputFillTypeIdsArray or {}) do
+            add(fillTypeIndex)
+        end
+    end
     if self.hasSilo then
         for _, storage in ipairs(self.placeable.spec_silo.storages) do
             for fillTypeIndex in pairs(storage:getSupportedFillTypes()) do
@@ -397,6 +594,11 @@ function FlowNode:getOutputs()
     end
     if self.hasHusbandry then
         for fillTypeIndex in pairs(self.husbandryOutputs) do
+            add(fillTypeIndex)
+        end
+    end
+    if self.hasHusbandryPallets then
+        for _, fillTypeIndex in ipairs(self.placeable.spec_husbandryPallets.fillTypes) do
             add(fillTypeIndex)
         end
     end
@@ -426,6 +628,11 @@ function FlowNode:getInputFreeCapacity(fillTypeIndex)
         if pp ~= nil and pp.storage ~= nil then
             free = free + pp.storage:getFreeCapacity(fillTypeIndex)
         end
+    end
+
+    if self.hasFactory then
+        local st = self:getFactoryStorage()
+        if st ~= nil then free = free + st:getFreeCapacity(fillTypeIndex) end
     end
 
     if self.hasSilo then
@@ -471,6 +678,11 @@ function FlowNode:getInputs()
 
     if self.hasProduction then
         for fillTypeIndex in pairs(self:collectProductionFillTypes(false)) do
+            add(fillTypeIndex)
+        end
+    end
+    if self.hasFactory then
+        for _, fillTypeIndex in ipairs(self.placeable.inputFillTypeIdsArray or {}) do
             add(fillTypeIndex)
         end
     end
@@ -553,6 +765,19 @@ function FlowNode:extract(fillTypeIndex, liters)
         end
     end
 
+    if remaining > 0 and self.hasFactory then
+        local st = self:getFactoryStorage()
+        if st ~= nil then
+            local avail = st:getFillLevel(fillTypeIndex)
+            local take = math.min(remaining, avail)
+            if take > 0 then
+                st:setFillLevel(avail - take, fillTypeIndex)
+                removed = removed + take
+                remaining = remaining - take
+            end
+        end
+    end
+
     if remaining > 0 and self.hasSilo then
         for _, storage in ipairs(self.placeable.spec_silo.storages) do
             local avail = storage:getFillLevel(fillTypeIndex)
@@ -580,6 +805,12 @@ function FlowNode:extract(fillTypeIndex, liters)
                 remaining = remaining - moved
             end
         end
+    end
+
+    if remaining > 0 and self.hasHusbandryPallets then
+        local moved = self:extractFromHusbandryPallets(fillTypeIndex, remaining)
+        removed = removed + moved
+        remaining = remaining - moved
     end
 
     if remaining > 0 and self.hasObjectStorage then
@@ -619,6 +850,19 @@ function FlowNode:inject(fillTypeIndex, liters)
             if put > 0 then
                 local level = pp.storage:getFillLevel(fillTypeIndex)
                 pp.storage:setFillLevel(level + put, fillTypeIndex)
+                added = added + put
+                remaining = remaining - put
+            end
+        end
+    end
+
+    if remaining > 0 and self.hasFactory then
+        local st = self:getFactoryStorage()
+        if st ~= nil then
+            local free = st:getFreeCapacity(fillTypeIndex)
+            local put = math.min(remaining, free)
+            if put > 0 then
+                st:setFillLevel(st:getFillLevel(fillTypeIndex) + put, fillTypeIndex)
                 added = added + put
                 remaining = remaining - put
             end

@@ -17,10 +17,13 @@ die Güter automatisch nach **Bedarf und Nähe**.
 - **Kein Route-Zeichnen.** Pro Gebäude-Output ein Modus:
   - **Behalten** – nichts tun (Standard)
   - **Verteilen** – an den nächsten Bedarfsträger liefern; optional an ein **fest gepinntes Ziel**
-  - **Verkaufen** – Direktverkauf (Produktionen, nativ)
+  - **Verkaufen** – Direktverkauf (Produktionen nativ; sonst zum Marktpreis)
   - **Lagern** – Überschuss in Silos schieben
+  - **Verwerfen** – ersatzlos entfernen (für Güter ohne Marktwert, z.B. Schmutzwasser)
 - **Bedarfs- & nähebasiert:** liefert an das nächstgelegene eigene Gebäude, das die Ware braucht.
 - **Einstellbare Transport-Menge** (Liter/Stunde) pro Ausgang, plus globale Transportgebühr.
+- **Verarbeitungsketten laufen automatisch:** in eine FlowLink-Kette eingebundene Produktionen
+  werden automatisch eingeschaltet und mit Wasser versorgt (z.B. Wolle waschen → trocknen → pressen).
 - **Funktioniert mit Basisspiel- UND Mod-Gebäuden** — FlowLink liest/schreibt die Storages
   zur Laufzeit, ohne die Gebäude zu verändern (keine Platzables, keine Abhängigkeiten).
 - **Nur deine eigenen** Gebäude werden angezeigt und verlinkt.
@@ -52,9 +55,10 @@ Ballenlager → ganze Objekte aus `spec_objectStorage` entladen. Nur eigene Geb�
 
 | Typ | Als Quelle | Als Ziel |
 |---|---|---|
-| **Produktionen** | alle Outputs | alle Inputs |
+| **Produktionen** (Basis + Mod, z.B. `extendedProductionPoint`) | alle Outputs | alle Inputs |
+| **Factories** (Mod-Map-Produktionen) | Output-Fill-Types | Input-Fill-Types |
 | **Silos / Lager** | alle Fill-Types | alle Fill-Types |
-| **Ställe** | Milch, Gülle, Mist | Futter (Heu, Silage, Gras, TMR), **Stroh/Einstreu**, Wasser |
+| **Ställe** | Milch, Gülle, Mist, **Wolle/Eier** (auch freistehende Paletten im Umkreis) | Futter (Heu, Silage, Gras, TMR), **Stroh/Einstreu**, Wasser |
 | **Ballen-/Palettenlager** | entlädt ganze Ballen/Paletten (Liter) | — |
 | **Misthaufen** | Mist | Mist |
 
@@ -98,6 +102,14 @@ gespeichert (`<savegame>/FlowLink.xml`).
 | `flowLinkTick` | sofort einen Verteil-Tick auslösen (mit Debug-Ausgabe) |
 | `flowLinkStorages` | alle Ballen-/Palettenlager mit Index auflisten |
 | `flowLinkInspectStorage <idx>` | Struktur eines gelagerten Objekts ausgeben (Debug) |
+| `flowLinkInspectNode <idx>` | Spec-Flags/Produktions-Fill-Types/Stall-Paletten eines Gebäudes (Debug) |
+| `flowLinkTargets <idx> <fillType>` | mögliche Ziele für ein Gut + freie Kapazität (Debug) |
+| `flowLinkScan` | alle güter-relevanten Gebäude nach Spec kategorisiert (Debug) |
+| `flowLinkDump` | ALLE eigenen Gebäude: komplette `spec_`-Liste + In/Outputs + Spec-Übersicht (Debug) |
+| `flowLinkDump <Namensteil>` | dasselbe, gefiltert auf Gebäude mit dem Namensteil (auch fremde Farmen) |
+| `flowLinkFind <Fill-Type-Text>` | wo steckt ein Gut? Zeigt Gebäude, die es HABEN/ANNEHMEN (Debug) |
+| `flowLinkIgnoreName <Text>` | alle Gebäude mit dem Namensteil ausblenden (z.B. `Dorfbewohner`) |
+| `flowLinkIgnore <idx>` / `flowLinkIgnored` / `flowLinkUnignore <Text\|all>` | einzeln ausblenden / auflisten / wieder einblenden |
 
 ---
 
@@ -106,11 +118,13 @@ gespeichert (`<savegame>/FlowLink.xml`).
 - [x] ~~Misthaufen~~ eingebaut (Quelle & Ziel, Mist)
 - [ ] **Fahrsilos** (`spec_bunkerSilo`) — technisch nur *lesend* möglich (Density-Map/Flächen-System,
       kein sauberer Liter-Zugriff); Integration als Quelle/Ziel bewusst ausgelassen
-- [ ] **Paletten**-Lese-Logik gegen eine echte Palette verifizieren (Wolle/Eier/Produkte)
-- [ ] Verkaufen auch für Silos/Ställe (aktuell nur Produktionen, nativ)
+- [x] ~~**Paletten**-Lese-Logik (Object-Storage: Saatgut/Dünger/Ballen)~~ im Spiel bestätigt
+- [x] ~~**Wolle/Eier** aus Ställen~~ eingebaut über `spec_husbandryPallets` (physischer Paletten-Spawner, nur Quelle)
+- [x] ~~Verkaufen auch für Silos/Ställe~~ eingebaut (Nicht-Produktionen: Entnahme + Gutschrift
+      zum Marktpreis via `economyManager:getPricePerLiter`; Produktionen weiterhin nativ)
 - [ ] **Multiplayer**-Sync über eigene Events (aktuell server-autoritativ, MP ungetestet)
 - [ ] Hilfe-Reiter im Menü, gaze-Shortcut (Gebäude anvisieren + Taste)
-- [ ] Komprimierte DDS-Icons (aktuell „raw format"-Perf-Warnung)
+- [x] ~~Komprimierte DDS-Icons~~ neu erzeugt (DXT5) + eigene Motive; Generator: `tools/make_icons.py`
 - [ ] Inline-`< Wert >`-Widgets pro Output-Zeile (statt unterer Buttons)
 
 ## Kompatibilität & Technik

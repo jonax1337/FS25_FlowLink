@@ -22,6 +22,7 @@ function FlowLinkNetworkFrame.new(target, mt)
     self.typeIndex = FlowLinkNetworkFrame.TYPE_PRODUCTION
     self.selectedBuildingIndex = 1
     self.selectedOutputIndex = 1
+    self.showHiddenView = false   -- false = aktive Gebäude, true = ausgeblendete
     return self
 end
 
@@ -118,12 +119,18 @@ end
 
 local function nodeMatchesType(node, typeIndex)
     if typeIndex == FlowLinkNetworkFrame.TYPE_PRODUCTION then
-        return node.hasProduction == true
+        return node.hasProduction == true or node.hasFactory == true
     elseif typeIndex == FlowLinkNetworkFrame.TYPE_SILO then
+        -- Ställe tragen intern eine spec_silo (Futter-/Wasser-Storage); sie
+        -- gehören ausschließlich unter "Ställe", nicht doppelt unter "Silos".
         return (node.hasSilo == true or node.hasObjectStorage == true
-            or node.hasManureHeap == true) and not node.hasProduction
+            or node.hasManureHeap == true)
+            and not node.hasProduction and not node.hasFactory
+            and not node.hasHusbandry and not node.hasHusbandryFood
+            and not node.hasHusbandryPallets
     elseif typeIndex == FlowLinkNetworkFrame.TYPE_HUSBANDRY then
-        return (node.hasHusbandry == true or node.hasHusbandryFood == true)
+        return (node.hasHusbandry == true or node.hasHusbandryFood == true
+            or node.hasHusbandryPallets == true)
     end
     return false
 end
@@ -136,8 +143,10 @@ function FlowLinkNetworkFrame:refreshBuildings()
     self.buildingItems = {}
     local network = self:getNetwork()
     if network ~= nil then
-        for _, node in ipairs(network:getSortedNodes(self:getPlayerFarmId())) do
-            if nodeMatchesType(node, self.typeIndex) then
+        -- View-Filter: nur aktive ODER nur ausgeblendete Gebäude anzeigen.
+        for _, node in ipairs(network:getSortedNodes(self:getPlayerFarmId(), true)) do
+            local ignored = network:isIgnored(node:getUniqueId()) == true
+            if nodeMatchesType(node, self.typeIndex) and (ignored == (self.showHiddenView == true)) then
                 table.insert(self.buildingItems, node)
             end
         end
@@ -145,6 +154,7 @@ function FlowLinkNetworkFrame:refreshBuildings()
     table.sort(self.buildingItems, function(a, b)
         return (a:getName() or "") < (b:getName() or "")
     end)
+    self:updateViewButton()
     self.selectedBuildingIndex = math.min(self.selectedBuildingIndex, math.max(1, #self.buildingItems))
     if self.buildingList ~= nil then
         self.buildingList:reloadData()
@@ -154,6 +164,25 @@ function FlowLinkNetworkFrame:refreshBuildings()
     end
     self:updateTypeHighlight()
     self:refreshOutputs()
+end
+
+-- Setzt die Beschriftung des View-Switchers (Aktive ↔ Ausgeblendete).
+function FlowLinkNetworkFrame:updateViewButton()
+    if self.viewButton == nil then
+        return
+    end
+    local label = self.viewButton:getDescendantByName("label")
+    if label ~= nil then
+        label:setText(g_i18n:getText(self.showHiddenView and "flowlink_viewHidden" or "flowlink_viewActive"))
+    end
+end
+
+-- Klick auf den Header-Switcher: zwischen aktiven und ausgeblendeten Gebäuden wechseln.
+function FlowLinkNetworkFrame:onToggleHiddenView()
+    self.showHiddenView = not self.showHiddenView
+    self.selectedBuildingIndex = 1
+    self:refreshBuildings()
+    self:updateButtons()
 end
 
 function FlowLinkNetworkFrame:updateTypeHighlight()
@@ -230,7 +259,24 @@ function FlowLinkNetworkFrame:getSelectedOutput()
     return self.outputItems[self.selectedOutputIndex]
 end
 
--- Text für die rechte Spalte: Modus (→ Ziel) + Füllstand.
+-- Füllstand in Litern mit Tausender-Punkten (z.B. 139.048 L). Gehört in die
+-- linke Spalte direkt hinter den Gut-Namen (rechte value-Spalte schneidet ab).
+local function formatLiters(level)
+    local n = math.floor(level or 0)
+    local s = tostring(n)
+    local grouped = s:reverse():gsub("(%d%d%d)", "%1."):reverse()
+    grouped = grouped:gsub("^%.", "")  -- führenden Punkt entfernen
+    return grouped .. " L"
+end
+
+-- Gut-Name + Füllstand für die LINKE Spalte.
+function FlowLinkNetworkFrame:getOutputTitleText(item)
+    local name = g_fillTypeManager:getFillTypeTitleByIndex(item.fillTypeIndex) or "?"
+    return string.format("%s   %s", name, formatLiters(item.level))
+end
+
+-- Text für die rechte Spalte: nur Modus (→ Ziel) + Menge/h — KEIN Füllstand
+-- (der steht jetzt links, damit hier nichts mehr abgeschnitten wird).
 function FlowLinkNetworkFrame:getOutputValueText(item)
     local building = self:getSelectedBuilding()
     local network = self:getNetwork()
@@ -247,7 +293,7 @@ function FlowLinkNetworkFrame:getOutputValueText(item)
         and cfg.ratePerHour ~= nil then
         table.insert(parts, cfg:getRateText())
     end
-    return string.format("%s   %d L", table.concat(parts, " · "), math.floor(item.level or 0))
+    return table.concat(parts, " · ")
 end
 
 -- ---------------------------------------------------------------------------
@@ -270,19 +316,19 @@ function FlowLinkNetworkFrame:populateCellForItemInSection(list, section, index,
         local node = self.buildingItems[index]
         if node == nil then return end
         local title = cell:getAttribute("title")
-        if title ~= nil then title:setText(node:getName()) end
+        if title ~= nil then title:setText(node:getName() or "?") end
         local icon = cell:getAttribute("icon")
         if icon ~= nil then
-            local file = node:getIconFilename()
-            if file ~= nil then icon:setImageFilename(file); icon:setVisible(true)
-            else icon:setVisible(false) end
+            -- Store-Icon, sonst unser Kategorie-Ersatz-Icon (nie ein fehlendes .dds).
+            icon:setImageFilename(node:getIconFilename() or self:getFallbackIcon())
+            icon:setVisible(true)
         end
     else
         local item = self.outputItems[index]
         if item == nil then return end
         local title = cell:getAttribute("title")
         if title ~= nil then
-            title:setText(g_fillTypeManager:getFillTypeTitleByIndex(item.fillTypeIndex) or "?")
+            title:setText(self:getOutputTitleText(item))
         end
         local value = cell:getAttribute("value")
         if value ~= nil then value:setText(self:getOutputValueText(item)) end
@@ -290,10 +336,26 @@ function FlowLinkNetworkFrame:populateCellForItemInSection(list, section, index,
         if icon ~= nil then
             local ft = g_fillTypeManager:getFillTypeByIndex(item.fillTypeIndex)
             local file = ft and ft.hudOverlayFilename
-            if file ~= nil then icon:setImageFilename(file); icon:setVisible(true)
-            else icon:setVisible(false) end
+            if file ~= nil and (fileExists == nil or fileExists(file)) then
+                icon:setImageFilename(file); icon:setVisible(true)
+            else
+                icon:setVisible(false)
+            end
         end
     end
+end
+
+-- Ersatz-Icon (eigenes Kategorie-Icon), wenn ein Gebäude kein gültiges
+-- Store-Bild hat. Verhindert Ladefehler bei fehlenden Mod-.dds.
+function FlowLinkNetworkFrame:getFallbackIcon()
+    local dir = FlowLinkMain ~= nil and FlowLinkMain.modDirectory or ""
+    local rel = "gui/flowlink_production.dds"
+    if self.typeIndex == FlowLinkNetworkFrame.TYPE_SILO then
+        rel = "gui/flowlink_silo.dds"
+    elseif self.typeIndex == FlowLinkNetworkFrame.TYPE_HUSBANDRY then
+        rel = "gui/flowlink_animals.dds"
+    end
+    return Utils.getFilename(rel, dir)
 end
 
 -- ---------------------------------------------------------------------------
@@ -386,23 +448,49 @@ function FlowLinkNetworkFrame:updateButtons()
     if self.menu.backButtonInfo ~= nil then
         table.insert(buttons, self.menu.backButtonInfo)
     end
+    local sel = self:getSelectedBuilding()
+    local network = self:getNetwork()
+    local selIgnored = sel ~= nil and network ~= nil and network:isIgnored(sel:getUniqueId())
+
+    -- Modus/Ziel/Menge nur für AKTIVE Gebäude – ausgeblendete sind nicht änderbar.
+    if not selIgnored then
+        table.insert(buttons, {
+            inputAction = InputAction.MENU_ACCEPT,
+            text = g_i18n:getText("flowlink_cycleMode"),
+            callback = function() self:onCycleMode() end,
+        })
+        table.insert(buttons, {
+            inputAction = InputAction.MENU_EXTRA_1,
+            text = g_i18n:getText("flowlink_cycleTarget"),
+            callback = function() self:onCycleTarget() end,
+        })
+        table.insert(buttons, {
+            inputAction = InputAction.MENU_EXTRA_2,
+            text = g_i18n:getText("flowlink_cycleRate"),
+            callback = function() self:onCycleRate() end,
+        })
+    end
     table.insert(buttons, {
-        inputAction = InputAction.MENU_ACCEPT,
-        text = g_i18n:getText("flowlink_cycleMode"),
-        callback = function() self:onCycleMode() end,
-    })
-    table.insert(buttons, {
-        inputAction = InputAction.MENU_EXTRA_1,
-        text = g_i18n:getText("flowlink_cycleTarget"),
-        callback = function() self:onCycleTarget() end,
-    })
-    table.insert(buttons, {
-        inputAction = InputAction.MENU_EXTRA_2,
-        text = g_i18n:getText("flowlink_cycleRate"),
-        callback = function() self:onCycleRate() end,
+        inputAction = InputAction.MENU_ACTIVATE,
+        text = g_i18n:getText(selIgnored and "flowlink_showBuilding" or "flowlink_ignoreBuilding"),
+        callback = function() self:onIgnoreBuilding() end,
     })
     self:setMenuButtonInfo(buttons)
     self:setMenuButtonInfoDirty()
+end
+
+-- Schaltet die Ausblendung des gewählten Gebäudes um (persistent). Ausgeblendete
+-- bleiben ausgegraut am Listenende sichtbar und werden nicht mehr verteilt.
+function FlowLinkNetworkFrame:onIgnoreBuilding()
+    local building = self:getSelectedBuilding()
+    local network = self:getNetwork()
+    if building == nil or network == nil then
+        return
+    end
+    local id = building:getUniqueId()
+    network:setIgnored(id, building:getName(), not network:isIgnored(id))
+    self:refreshBuildings()
+    self:updateButtons()
 end
 
 function FlowLinkNetworkFrame:onCycleRate()

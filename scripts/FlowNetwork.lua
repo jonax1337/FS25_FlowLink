@@ -14,15 +14,31 @@ FlowNetwork.XML_ROOT = "flowLink"
 function FlowNetwork.new()
     local self = setmetatable({}, FlowNetwork_mt)
     self.settings = FlowSettings.new()
-    self.outputs = {}   -- key (nodeId|fillType) -> FlowOutput
+    self.outputs = {}       -- key (nodeId|fillType) -> FlowOutput
+    self.ignoredNodes = {}  -- uniqueId -> Anzeigename (komplett ausgeblendet)
     return self
+end
+
+-- Ignorierte Gebäude (z.B. fremde/Dorf-Gebäude, die die Map dir zugeordnet hat)
+-- werden nirgends mehr angefasst: nicht gelistet, kein Ziel, kein Tick.
+function FlowNetwork:isIgnored(uniqueId)
+    return uniqueId ~= nil and self.ignoredNodes[uniqueId] ~= nil
+end
+
+function FlowNetwork:setIgnored(uniqueId, name, ignored)
+    if uniqueId == nil then
+        return
+    end
+    self.ignoredNodes[uniqueId] = ignored and (name or "?") or nil
 end
 
 -- ---------------------------------------------------------------------------
 -- Node-Zugriff
 -- ---------------------------------------------------------------------------
 
-function FlowNetwork:buildNodeMap()
+-- includeIgnored=true nur für die GUI-Anzeige (damit man Ausgeblendete wieder
+-- einblenden kann); Tick/Ziele nutzen die Default-Variante OHNE Ignorierte.
+function FlowNetwork:buildNodeMap(includeIgnored)
     local map = {}
     local mission = g_currentMission
     if mission == nil or mission.placeableSystem == nil then
@@ -32,7 +48,7 @@ function FlowNetwork:buildNodeMap()
         local node = FlowNode.tryCreate(placeable)
         if node ~= nil then
             local id = node:getUniqueId()
-            if id ~= nil then
+            if id ~= nil and (includeIgnored or not self:isIgnored(id)) then
                 map[id] = node
             end
         end
@@ -40,9 +56,9 @@ function FlowNetwork:buildNodeMap()
     return map
 end
 
-function FlowNetwork:getAllNodes(farmId)
+function FlowNetwork:getAllNodes(farmId, includeIgnored)
     local nodes = {}
-    for _, node in pairs(self:buildNodeMap()) do
+    for _, node in pairs(self:buildNodeMap(includeIgnored)) do
         if farmId == nil or node:getFarmId() == farmId then
             table.insert(nodes, node)
         end
@@ -50,16 +66,21 @@ function FlowNetwork:getAllNodes(farmId)
     return nodes
 end
 
-function FlowNetwork:getSortedNodes(farmId)
-    local nodes = self:getAllNodes(farmId)
+-- Sortierung: Ausgeblendete ans Ende, sonst nach UniqueId.
+function FlowNetwork:getSortedNodes(farmId, includeIgnored)
+    local nodes = self:getAllNodes(farmId, includeIgnored)
     table.sort(nodes, function(a, b)
+        local ai, bi = self:isIgnored(a:getUniqueId()), self:isIgnored(b:getUniqueId())
+        if ai ~= bi then
+            return not ai   -- nicht-ignorierte zuerst
+        end
         return tostring(a:getUniqueId()) < tostring(b:getUniqueId())
     end)
     return nodes
 end
 
 function FlowNetwork:getNodeByUniqueId(uniqueId)
-    return self:buildNodeMap()[uniqueId]
+    return self:buildNodeMap(true)[uniqueId]
 end
 
 -- ---------------------------------------------------------------------------
@@ -124,6 +145,22 @@ function FlowNetwork:tick()
     local nodeMap = self:buildNodeMap()
     local feePerLiter = self.settings.feePerLiter or 0
 
+    -- Automatik-Vorlauf: jede Produktion, die in FlowLink konfiguriert ist
+    -- (= Teil einer Kette), einschalten + bewässern, damit sie ihr vorhandenes
+    -- Material auch OHNE frischen Nachschub verarbeitet (z.B. Wolle waschen).
+    local prepared = {}
+    for _, output in pairs(self.outputs) do
+        local node = nodeMap[output.nodeUniqueId]
+        if node ~= nil and node.hasProduction and not prepared[output.nodeUniqueId] then
+            prepared[output.nodeUniqueId] = true
+            -- Reihenfolge wichtig: ERST Wasser auffüllen, DANN einschalten.
+            -- Der HofBergmann-setProductionState verweigert das Einschalten,
+            -- wenn beim Aufruf nicht ALLE Inputs (inkl. Wasser) vorhanden sind.
+            self:autoSupplyWater(node)
+            node:ensureProductionsActive()
+        end
+    end
+
     for _, output in pairs(self.outputs) do
         output.lastMovedLiters = 0
         local node = nodeMap[output.nodeUniqueId]
@@ -135,22 +172,72 @@ end
 
 function FlowNetwork:processOutput(node, output, nodeMap, feePerLiter)
     local ft = output.fillTypeIndex
+    local ftName = g_fillTypeManager:getFillTypeNameByIndex(ft) or "?"
 
     if output.mode == FlowOutput.MODE_HOLD then
         node:setProductionOutputSell(ft, false)
         return
     end
 
+    if output.mode == FlowOutput.MODE_DISCARD then
+        -- Ersatzlos entfernen (für Güter ohne Marktwert, z.B. Schmutzwasser):
+        -- kein Geld, keine Verkaufsstelle nötig – einfach entnehmen & verwerfen.
+        node:setProductionOutputSell(ft, false)
+        local available = node:getOutputLevel(ft)
+        if output.ratePerHour ~= nil then
+            available = math.min(available, output.ratePerHour)
+        end
+        if available > 0.0001 then
+            local discarded = node:extract(ft, available)
+            output.lastMovedLiters = output.lastMovedLiters + discarded
+            if self.debugTick then
+                print(string.format("FLOWLINK_TICK: VERWERFE %s / %s: %.1f L",
+                    node:getName(), ftName, discarded))
+            end
+        end
+        return
+    end
+
     if output.mode == FlowOutput.MODE_SELL then
-        -- Produktionen verkaufen nativ; für andere Typen (noch) nicht.
-        node:setProductionOutputSell(ft, true)
+        if node.hasProduction then
+            -- Produktionen verkaufen nativ (DIRECT_SELL an der Ausgabe).
+            node:setProductionOutputSell(ft, true)
+            return
+        end
+        -- Nicht-Produktionen (Silo/Stall/Paletten/Objektlager/Misthaufen):
+        -- bis zur Menge/h entnehmen und zum Marktpreis gutschreiben.
+        node:setProductionOutputSell(ft, false)
+        local available = node:getOutputLevel(ft)
+        if output.ratePerHour ~= nil then
+            available = math.min(available, output.ratePerHour)
+        end
+        if available <= 0.0001 then
+            return
+        end
+        local sold = node:extract(ft, available)
+        if sold > 0 then
+            local price = 0
+            local em = g_currentMission and g_currentMission.economyManager
+            if em ~= nil and em.getPricePerLiter ~= nil then
+                price = em:getPricePerLiter(ft) or 0
+            end
+            if price <= 0 then
+                local fillType = g_fillTypeManager:getFillTypeByIndex(ft)
+                price = (fillType and fillType.pricePerLiter) or 0
+            end
+            g_currentMission:addMoney(sold * price, node:getFarmId(), MoneyType.SOLD_PRODUCTS, true, true)
+            output.lastMovedLiters = output.lastMovedLiters + sold
+            if self.debugTick then
+                print(string.format("FLOWLINK_TICK: VERKAUF %s / %s: %.1f L @ %.3f = %.0f",
+                    node:getName(), ftName, sold, price, sold * price))
+            end
+        end
         return
     end
 
     -- DISTRIBUTE oder STORE: Güter bewegen.
     node:setProductionOutputSell(ft, false)
 
-    local ftName = g_fillTypeManager:getFillTypeNameByIndex(ft) or "?"
     local available = node:getOutputLevel(ft)
     -- Transport-Menge/h begrenzen (Tick ist stündlich).
     if output.ratePerHour ~= nil then
@@ -239,13 +326,48 @@ function FlowNetwork:transfer(sourceNode, targetNode, fillTypeIndex, delta, feeP
     local injected = targetNode:inject(fillTypeIndex, extracted)
     local overflow = extracted - injected
     if overflow > 0.0001 then
-        sourceNode:inject(fillTypeIndex, overflow)
+        -- Überlauf zurück in die Quelle. Manche Quellen (z.B. freistehende
+        -- Paletten) können NICHT zurücknehmen -> sonst gingen Güter verloren.
+        local returned = sourceNode:inject(fillTypeIndex, overflow)
+        local lost = overflow - returned
+        if lost > 0.5 then
+            Logging.warning(("FlowLink: %.0f L %s konnten nach %s weder geliefert "
+                .. "noch zur Quelle %s zurückgebucht werden (Verlust vermieden? Bitte melden)."):format(
+                lost, g_fillTypeManager:getFillTypeNameByIndex(fillTypeIndex) or "?",
+                targetNode:getName(), sourceNode:getName()))
+        end
     end
     if injected > 0 and feePerLiter > 0 then
         g_currentMission:addMoney(-injected * feePerLiter, sourceNode:getFarmId(),
             MoneyType.TRANSFER, true, true)
     end
+
+    -- Automatik: gefütterte Produktion zum Laufen bringen. ERST Wasser, DANN
+    -- einschalten (setProductionState prüft beim Einschalten alle Inputs).
+    if injected > 0 and targetNode.hasProduction then
+        self:autoSupplyWater(targetNode)
+        targetNode:ensureProductionsActive()
+    end
+
     return injected
+end
+
+-- Füllt den Wasser-Input einer Produktion auf und bucht Wasser zum Marktpreis
+-- (Wasser ist billig; ohne läuft z.B. die Wollwäsche nicht).
+function FlowNetwork:autoSupplyWater(node)
+    local added = node:supplyWater()
+    if added <= 0.0001 then
+        return
+    end
+    local price = 0
+    local em = g_currentMission and g_currentMission.economyManager
+    if em ~= nil and em.getPricePerLiter ~= nil and FillType ~= nil and FillType.WATER ~= nil then
+        price = em:getPricePerLiter(FillType.WATER) or 0
+    end
+    if price > 0 then
+        local moneyType = MoneyType.PURCHASE_WATER or MoneyType.OTHER or MoneyType.TRANSFER
+        g_currentMission:addMoney(-added * price, node:getFarmId(), moneyType, true, true)
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -271,6 +393,14 @@ function FlowNetwork:saveToXMLFile(path)
         end
     end
 
+    local j = 0
+    for uniqueId, name in pairs(self.ignoredNodes) do
+        local key = string.format("%s.ignored.node(%d)", FlowNetwork.XML_ROOT, j)
+        xmlFile:setString(key .. "#uniqueId", uniqueId)
+        xmlFile:setString(key .. "#name", name or "?")
+        j = j + 1
+    end
+
     xmlFile:save()
     xmlFile:delete()
     return true
@@ -292,6 +422,14 @@ function FlowNetwork:loadFromXMLFile(path)
         local output = FlowOutput.loadFromXMLFile(xmlFile, key)
         if output ~= nil then
             self.outputs[output:getKey()] = output
+        end
+    end)
+
+    self.ignoredNodes = {}
+    xmlFile:iterate(FlowNetwork.XML_ROOT .. ".ignored.node", function(_, key)
+        local uniqueId = xmlFile:getString(key .. "#uniqueId")
+        if uniqueId ~= nil and uniqueId ~= "" then
+            self.ignoredNodes[uniqueId] = xmlFile:getString(key .. "#name") or "?"
         end
     end)
 

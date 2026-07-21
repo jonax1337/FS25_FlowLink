@@ -13,7 +13,9 @@
         <GuiElement profile="fs25_subCategorySelectorTabbedContainer">
 
             <GuiElement profile="fs25_statisticsHeaderBox">
-                <Text profile="fs25_statisticsHeaderText" position="16px 0px" id="leftColumnHeader" />
+                <Button profile="emptyPanel" id="viewButton" position="16px 0px" size="380px 30px" onClick="onToggleHiddenView">
+                    <Text profile="fs25_statisticsHeaderText" name="label" position="0px 0px" />
+                </Button>
                 <Text profile="fs25_statisticsHeaderText" position="740px 0px" id="rightColumnHeader" />
                 <ThreePartBitmap profile="fs25_lineSeparatorBottom" position="0px -2dp" />
             </GuiElement>
@@ -67,7 +69,7 @@
         </Profile>
         <Profile name="flOutputValueSilo" extends="fs25_pricesProductListItemName" with="anchorMiddleRight">
             <size value="560px 30px" />
-            <position value="-16px 0px" />
+            <position value="-80px 0px" />
             <textMaxWidth value="560px" />
             <textAlignment value="right" />
             <textColor value="0.8 0.85 0.9 1" />

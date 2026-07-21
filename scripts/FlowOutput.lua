@@ -9,6 +9,8 @@
 --   Verteilen (DISTRIBUTE) – an Bedarf liefern; gepinntes Ziel oder nächstes
 --   Verkaufen (SELL)     – Direktverkauf (Produktionen nativ)
 --   Lagern (STORE)       – Überschuss in Silos schieben
+--   Verwerfen (DISCARD)  – ersatzlos entfernen (für Güter ohne Marktwert, z.B.
+--                          Schmutzwasser); kein Geld, keine Verkaufsstelle nötig
 --
 
 FlowOutput = {}
@@ -18,12 +20,14 @@ FlowOutput.MODE_HOLD = "hold"
 FlowOutput.MODE_DISTRIBUTE = "distribute"
 FlowOutput.MODE_SELL = "sell"
 FlowOutput.MODE_STORE = "store"
+FlowOutput.MODE_DISCARD = "discard"
 
 FlowOutput.MODES = {
     FlowOutput.MODE_HOLD,
     FlowOutput.MODE_DISTRIBUTE,
     FlowOutput.MODE_SELL,
     FlowOutput.MODE_STORE,
+    FlowOutput.MODE_DISCARD,
 }
 
 -- l10n-Schlüssel je Modus (für die UI).
@@ -32,6 +36,7 @@ FlowOutput.MODE_L10N = {
     distribute = "flowlink_mode_distribute",
     sell = "flowlink_mode_sell",
     store = "flowlink_mode_store",
+    discard = "flowlink_mode_discard",
 }
 
 function FlowOutput.makeKey(nodeUniqueId, fillTypeIndex)

@@ -80,8 +80,83 @@ _fs25api/, _fs25scripts/, _ref/  ← LOCAL reference clones, gitignored, NOT par
   + `getHusbandryFillLevel`/`removeHusbandryFillLevel`. FOOD input via `spec_husbandryFood`
   (`addFood`/`getFreeFoodCapacity`). STRAW-bedding + WATER inputs via `spec_husbandryStraw.inputFillType`
   / `spec_husbandryWater` + `addHusbandryFillLevelFromTool`/`getHusbandryFreeCapacity` (shared storage).
+- **Husbandry PALLET outputs (Wolle/Eier/Honig)** are NOT storage fill levels — they spawn as
+  PHYSICAL pallet vehicles that end up FREE-STANDING in the barn (the spawner's `spec.pallets`/
+  `fillLevels` only track pallets still on the spawner trigger; once they roll off, the barn reports
+  0 but the pallets remain). So DON'T read `spec_husbandryPallets.fillLevels` — instead detect the
+  building via `spec_husbandryPallets.fillTypes` (which types it can produce) and then SCAN THE WORLD:
+  iterate `g_currentMission.vehicleSystem.vehicles`, keep `v.spec_pallet ~= nil` whose
+  `v:getFillUnitFillType(v.spec_pallet.fillUnitIndex) == ft`, owned by (or 0/nil) the farm, within
+  `PALLET_PICKUP_RADIUS` (~45m) of the building. Read = sum `getFillUnitFillLevel`; extract (server) =
+  drain partial via `v:addFillUnitFillLevel(farmId, fu, -take, ft, ToolType.UNDEFINED)` + `v:delete()`
+  emptied ones. Pallets support PARTIAL fill (unlike bales). See `FlowNode:forEachNearbyPallet`.
+  Honey (bees) uses a separate `spec_beehivePalletSpawner`, not yet integrated.
+- **ProductionPoint fill types:** read the authoritative runtime SETS `pp.inputFillTypeIds` /
+  `pp.outputFillTypeIds` ({[ftIndex]=true}, maintained by Engine for ProductionChainManager/HUD).
+  Fallback to recipe defs `pp.productions[].inputs/outputs[].type` only if the sets are empty.
+- **Mod productions that subclass ProductionPoint** (e.g. `FS25_HofBergmann`'s
+  `spec_extendedProductionPoint` → `ExtendedProductionPoint = Class(_, ProductionPoint)`): the
+  `.productionPoint` is a real ProductionPoint subclass with the SAME `.storage`, `.inputFillTypeIds`,
+  `.outputFillTypeIds`, `setOutputDistributionMode`. Integrate by making `FlowNode:getProductionPoint()`
+  fall back to `spec_extendedProductionPoint.productionPoint` and setting `hasProduction` when it
+  exists — everything else (read/inject/native-sell) then works unchanged. To find the spec of an
+  unknown building: `flowLinkDump` (no arg) lists a SPEC-ÜBERSICHT of your farm marking
+  non-supported specs; then extract that mod's Lua from its zip in the mods folder into `_ref/`.
+- **`spec_factory` (many MODDED-MAP "productions" are Factories, NOT ProductionPoints!):** has its
+  own `spec_factory.storage` (a `Storage`) + `placeable.inputFillTypeIdsArray` /
+  `outputFillTypeIdsArray` (ARRAYS on the placeable, not the spec). Integrated exactly like a
+  production: inject/extract via `storage:getFillLevel/getFreeCapacity/setFillLevel`. Detect via
+  `spec_factory.storage ~= nil`; show under Produktionen. Diagnose the map with `flowLinkScan`
+  (categorises ALL placeables by spec + ownership) — base game often has only 1-2 real
+  ProductionPoints; the rest are Factories / SellingStations. SellingStation/BuyingStation are
+  NOT yet integrated (would need the sell/unload API, not a plain Storage).
+- **Auto-run fed productions:** FlowLink only MOVES goods; the game runs the productions. So a fed
+  production (e.g. HofBergmann Waschmaschine) won't process unless it's ENABLED and has all inputs
+  (washing needs WATER). FlowLink therefore auto-enables + auto-waters every production that is
+  configured in a FlowLink chain: `tick()` pre-pass over `self.outputs` calls
+  `node:ensureProductionsActive()` (`pp:setProductionState(prod.id, true)` for each) +
+  `autoSupplyWater` (fills the WATER input via `node:supplyWater()`, charged at
+  `economyManager:getPricePerLiter(FillType.WATER)`); `transfer()` also does this for the delivery
+  target. Diagnose stuck chains with `flowLinkFind <fillTypeText>` (shows who HAS / NIMMT a fill type).
+  ORDER MATTERS: supply water BEFORE `ensureProductionsActive()` — HofBergmann's
+  `ExtendedProductionPoint:setProductionState(id,true)` early-returns "materialsMissing" (WITHOUT
+  enabling) if any input — incl. WATER — is below one update-cycle's need at call time. Its `autoOff`
+  productions also auto-disable when materials run out, so FlowLink re-enables every tick. Only
+  productions with a configured FlowLink output are kept running by the tick pre-pass → chain EVERY
+  stage's output (Waschmaschine CLEANEDWET→Trockner, …), not just the barn.
+- **Ownership quirk:** modded maps can assign map/village buildings to the player farm
+  (`getOwnerFarmId()==1`), e.g. HofBergmann's ~20 "Güllegrube (Dorfbewohner)" LIQUIDMANURE pits — so
+  the farm filter can't exclude them. Solution = a persisted **ignore list** (`FlowNetwork.ignoredNodes`
+  = uniqueId→name, saved in FlowLink.xml under `.ignored.node`). `buildNodeMap(includeIgnored)` — the
+  DEFAULT (no arg) excludes ignored, so tick + targets never touch them; the GUI passes `true` and
+  filters by a **view switcher** (`frame.showHiddenView`): the left column header is a clickable
+  `<Button profile="emptyPanel" id="viewButton" onClick="onToggleHiddenView">` (name="label" Text
+  child, per page XML) toggling active-only ↔ ignored-only. MENU_ACTIVATE bottom button = per-building
+  toggle Ausblenden↔Einblenden (`flowlink_ignoreBuilding`/`_showBuilding`). Console:
+  `flowLinkIgnoreName <substr>` (bulk) / `flowLinkIgnore <idx>` / `flowLinkUnignore <substr|all>` /
+  `flowLinkIgnored`. NOTE: only usable menu InputActions are ACCEPT/EXTRA_1/EXTRA_2/ACTIVATE —
+  MENU_CANCEL quits to main menu (`TabbedMenu:onClickCancel`), PAGE_PREV/NEXT drive the tabs.
+- **DISCARD mode** (`FlowOutput.MODE_DISCARD` = "discard", l10n `flowlink_mode_discard`): extract +
+  delete, no money, no sell point needed — for goods with no market value (e.g. WASTEWATER). Needed
+  because SELL on a PRODUCTION uses native DIRECT_SELL which silently backs up for fill types that
+  have no selling station. `processOutput` handles it before the sell branch.
+- **Missing store icons:** some mod placeables (e.g. HofBergmann Gartenkomposter) reference a
+  non-existent `icon_*.dds` in `storeItem.imageFilename` → setting it spams "Missing dds file". Guard
+  with `fileExists(f)` in `FlowNode:getIconFilename` (returns nil if absent) and fall back to our own
+  category icon (`FlowLinkNetworkFrame:getFallbackIcon`); also `fileExists`-guard fill-type hud icons.
+- **FlowLink.xml persistence uses `setString`/`getString`, NOT `setValue`/`getValue`** — the latter
+  need a registered XML schema (FlowLink has none) and silently no-op. (Cost us the ignore-list save.)
 - No `Storage:addFillLevel` — add via `setFillLevel(getFillLevel()+d, ft)`.
-- UTF-8 umlauts in Lua strings/comments work fine here (proven).
+- UTF-8 umlauts (ä/ö/ü) in Lua strings/comments AND l10n `<text>` values work fine (proven). But
+  other non-ASCII glyphs in **l10n values** can silently drop the whole entry → `getText` then shows
+  "MISSING 'KEY'" in-game (hit with `»` U+00BB in a view-switcher label). Stick to ASCII punctuation
+  in translation values (use `&gt;&gt;` for `>>`); umlauts are the only safe non-ASCII.
+
+## Icons
+- All `.dds` icons are 256×256 **DXT5** (compressed → no "raw format" warning). Regenerate via
+  `./.iconvenv/Scripts/python.exe tools/make_icons.py` (Pillow in gitignored `.iconvenv/`).
+  Tab icons = WHITE silhouette on transparent (engine tints them); `icon_FlowLink.dds` = colored
+  logo. Pillow saves DXT5 via `img.save(path, format="DDS", pixel_format="DXT5")`.
 
 ## Dev workflow
 - Junction the folder into the mods dir as `FS25_FlowLink` (see README). Game exe: **non-Steam, on
