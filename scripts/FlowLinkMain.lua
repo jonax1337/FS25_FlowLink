@@ -161,6 +161,7 @@ function FlowLinkMain:registerConsoleCommands()
     addConsoleCommand("flowLinkDump", "Debug ALLES: komplette spec_-Liste eines Gebäudes: flowLinkDump <Namensteil>", "consoleDump", self)
     addConsoleCommand("flowLinkFind", "Debug: wo steckt ein Gut? flowLinkFind <Text im Fill-Type>", "consoleFind", self)
     addConsoleCommand("flowLinkIcons", "Debug: Icon-Pfad + fileExists je Gebäude.", "consoleIcons", self)
+    addConsoleCommand("flowLinkPallets", "Debug: alle Paletten der Welt + nächstes Gebäude + Radius.", "consolePallets", self)
     addConsoleCommand("flowLinkIgnore", "Gebäude ausblenden (nach Index): flowLinkIgnore <nodeIdx>", "consoleIgnore", self)
     addConsoleCommand("flowLinkIgnoreName", "Alle Gebäude mit Namensteil ausblenden: flowLinkIgnoreName <Text>", "consoleIgnoreName", self)
     addConsoleCommand("flowLinkIgnored", "Listet ausgeblendete Gebäude.", "consoleIgnored", self)
@@ -595,6 +596,76 @@ function FlowLinkMain:consoleIcons()
     end
     print(table.concat(lines, "\n"))
     return string.format("FlowLink ICONS: %d Gebäude (Details im log.txt).", #nodes)
+end
+
+-- Diagnose OHNE Argument: listet ALLE Paletten-Fahrzeuge der Welt mit Fill-Type,
+-- Menge, Besitzer + nächstem eigenen Gebäude + Distanz + ob im Pickup-Radius.
+-- So sieht man sofort, ob z.B. Wollpaletten frei rumstehen (und warum sie nicht
+-- erfasst werden), ohne vorher einen Index raussuchen zu müssen.
+function FlowLinkMain:consolePallets()
+    local vs = g_currentMission and g_currentMission.vehicleSystem
+    local list = vs and vs.vehicles or {}
+    local nodes = self.network:getSortedNodes(self:getPlayerFarmId(), true)
+    local radius = FlowNode.PALLET_PICKUP_RADIUS
+    local out = { string.format("FlowLink PALLETS (Pickup-Radius=%dm):", radius) }
+    local n = 0
+
+    for _, v in ipairs(list) do
+        local ps = v ~= nil and v.spec_pallet
+        local fu = ps and ps.fillUnitIndex
+        if fu ~= nil and v.rootNode ~= nil and entityExists(v.rootNode) then
+            n = n + 1
+            local x, _, z = getWorldTranslation(v.rootNode)
+            local ftIdx = v.getFillUnitFillType and v:getFillUnitFillType(fu)
+            local lvl = v.getFillUnitFillLevel and v:getFillUnitFillLevel(fu) or 0
+            local owner = v.getOwnerFarmId and v:getOwnerFarmId()
+
+            -- nächstes eigenes Gebäude bestimmen
+            local bestName, bestDist = "-", math.huge
+            for _, node in ipairs(nodes) do
+                local nx, nz = node:getPosition()
+                local d = math.sqrt((x - nx) ^ 2 + (z - nz) ^ 2)
+                if d < bestDist then bestDist = d; bestName = node:getName() end
+            end
+
+            table.insert(out, string.format("  %-18s lvl=%-5.0f owner=%s  -> %s (%.0fm)%s",
+                g_fillTypeManager:getFillTypeNameByIndex(ftIdx) or "?", lvl, tostring(owner),
+                bestName, bestDist, bestDist <= radius and "  IM RADIUS" or "  (zu weit)"))
+        end
+    end
+
+    if n == 0 then
+        table.insert(out, "  (keine Paletten-Fahrzeuge in der Welt)")
+    end
+
+    -- objectStorage aller eigenen Gebäude mit Inhalt (kein Index noetig).
+    table.insert(out, "-- objectStorage (Gebäude mit gelagerten Objekten) --")
+    local anyStore = false
+    for _, node in ipairs(nodes) do
+        local spec = node.placeable.spec_objectStorage
+        local cnt = spec and spec.numStoredObjects or 0
+        if spec ~= nil and cnt ~= nil and cnt > 0 then
+            anyStore = true
+            local levels = node:getObjectStorageLevels()
+            local parts = {}
+            for ft, l in pairs(levels) do
+                table.insert(parts, string.format("%s=%.0f", g_fillTypeManager:getFillTypeNameByIndex(ft) or "?", l))
+            end
+            local recog = #parts > 0 and table.concat(parts, ", ") or "NICHTS ERKANNT"
+            table.insert(out, string.format("  %s: numStored=%d, erkannt: %s", node:getName(), cnt, recog))
+            -- Bei unerkanntem Inhalt die Struktur des 1. Objekts dumpen (zum Fix).
+            if #parts == 0 and spec.storedObjects and spec.storedObjects[1] and DebugUtil then
+                print(string.format("FLOWLINK_STORE_DUMP: %s -> Struktur des 1. Objekts:", node:getName()))
+                DebugUtil.printTableRecursively(spec.storedObjects[1], "  obj.", 0, 3)
+            end
+        end
+    end
+    if not anyStore then
+        table.insert(out, "  (keine Gebäude mit gelagerten Objekten)")
+    end
+
+    print(table.concat(out, "\n"))
+    return string.format("FlowLink PALLETS: %d Paletten + objectStorage (Details im log.txt).", n)
 end
 
 -- Trace: WO steckt ein Gut gerade? Findet alle Fill-Types, deren Name den Text

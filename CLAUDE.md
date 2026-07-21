@@ -94,10 +94,14 @@ _fs25api/, _fs25scripts/, _ref/  ← LOCAL reference clones, gitignored, NOT par
   GENERALISED: this nearby-pallet scan runs for `FlowNode:usesNearbyPallets()` = husbandryPallets OR
   hasProduction — because PRODUCTIONS with a `<palletSpawner>` also drop their output as free-standing
   pallets (e.g. HofBergmann Wollballenpresse → SHEEPWOOL_CLEANED woolBundle pallets that stand around,
-  production storage reads 0). SELL on such a production does native DIRECT_SELL for the storage part
-  AND `sellAtMarket(extractFromNearbyPallets(...))` for the physical pallets (native sell can't touch
-  them); DISTRIBUTE/DISCARD already flow through `node:extract` which includes nearby pallets. Stored
-  vs free-standing don't double-count (objectStorage keeps ABSTRACT wrappers, not vehicles).
+  production storage reads 0). NOTE the pressed wool actually ends up in the building's
+  `spec_objectStorage` (abstract wrappers, `getObjectStorageLevels` reads it fine — e.g.
+  `SHEEPWOOL_CLEANED=2500`), NOT as free-standing vehicles. So SELL on such a production does native
+  DIRECT_SELL for the storage part AND `sellAtMarket(node:extractPhysical(...))` where
+  `extractPhysical` = free-standing pallets + `extractFromObjectStorage` (the two "physical" output
+  sinks native sell can't reach); `getPhysicalLevel` mirrors it. DISTRIBUTE/DISCARD already work via
+  `node:extract` (includes objectStorage). Diagnose with `flowLinkPallets` (no arg: world pallets +
+  every building's objectStorage contents).
 - **ProductionPoint fill types:** read the authoritative runtime SETS `pp.inputFillTypeIds` /
   `pp.outputFillTypeIds` ({[ftIndex]=true}, maintained by Engine for ProductionChainManager/HUD).
   Fallback to recipe defs `pp.productions[].inputs/outputs[].type` only if the sets are empty.

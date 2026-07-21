@@ -203,13 +203,14 @@ function FlowNetwork:processOutput(node, output, nodeMap, feePerLiter)
         if node.hasProduction then
             -- Storage-Output nativ direktverkaufen (an der Produktion).
             node:setProductionOutputSell(ft, true)
-            -- ZUSÄTZLICH freistehende Paletten (z.B. Wollballen der Presse) am
-            -- Markt verkaufen – die erfasst der native Direktverkauf NICHT.
-            local avail = node:getNearbyPalletLevel(ft)
+            -- ZUSÄTZLICH die physische Ausgabe (Objektlager + freistehende
+            -- Paletten, z.B. Wollballen der Presse) am Markt verkaufen – die
+            -- erfasst der native Direktverkauf NICHT.
+            local avail = node:getPhysicalLevel(ft)
             if rate ~= nil then avail = math.min(avail, rate) end
             if avail > 0.0001 then
                 output.lastMovedLiters = output.lastMovedLiters
-                    + self:sellAtMarket(node, ft, ftName, node:extractFromNearbyPallets(ft, avail))
+                    + self:sellAtMarket(node, ft, ftName, node:extractPhysical(ft, avail))
             end
             return
         end

@@ -530,6 +530,25 @@ function FlowNode:extractFromNearbyPallets(fillTypeIndex, liters)
     return removed
 end
 
+-- PHYSISCHE Ausgabe-Quellen, die der native Produktions-Direktverkauf NICHT
+-- erreicht: freistehende Paletten + Objektlager (z.B. Wollballen der Presse
+-- landen im spec_objectStorage, nicht im Produktions-Storage).
+function FlowNode:getPhysicalLevel(fillTypeIndex)
+    local level = self:getNearbyPalletLevel(fillTypeIndex)
+    if self.hasObjectStorage then
+        level = level + (self:getObjectStorageLevels()[fillTypeIndex] or 0)
+    end
+    return level
+end
+
+function FlowNode:extractPhysical(fillTypeIndex, liters)
+    local removed = self:extractFromNearbyPallets(fillTypeIndex, liters)
+    if self.hasObjectStorage and (liters - removed) > 0.0001 then
+        removed = removed + self:extractFromObjectStorage(fillTypeIndex, liters - removed)
+    end
+    return removed
+end
+
 -- ---------------------------------------------------------------------------
 -- Outputs (was aus diesem Node rausfließen kann)
 -- ---------------------------------------------------------------------------
