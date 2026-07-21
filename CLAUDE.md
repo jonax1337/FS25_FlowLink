@@ -191,9 +191,12 @@ _fs25api/, _fs25scripts/, _ref/  ← LOCAL reference clones, gitignored, NOT par
 - `Bones50/FS25-Distribution-Redux` — the UX model.
 
 ## Open items (see README Roadmap)
-Verify pallet reading vs a real pallet; sell for silos/husbandry; MP events; help tab + gaze
-shortcut; compressed DDS icons; inline per-row `< value >` widgets. Remove the `FLOWLINK_*` debug
-prints / `flowLinkInspectStorage` before release.
+STILL OPEN: MP events (untested); help tab + gaze shortcut; inline per-row `< value >` widgets;
+multi-target distribution (point one output at 2+ targets).
+- **Release debug gating DONE:** `FlowLinkMain.DEBUG` (default false) gates the dev diagnostic
+  console commands (registerDebugConsoleCommands) + the `FLOWLINK_TICK` prints (debugTick is only set
+  by flowLinkTick when DEBUG). Toggle at runtime with `flowLinkDebug`. Operational commands
+  (nodes/list/mode/pin/tick/ignore*) stay always-on. All `print()` live inside DEBUG-only commands.
 
 - **DONE:** Manure heap (`spec_manureHeap.manureHeap`) — it's a `Storage` subclass, integrated
   exactly like silos (`getFillLevel`/`setFillLevel`/`getFreeCapacity`, fill type MANURE), source+target.

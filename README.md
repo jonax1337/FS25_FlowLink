@@ -92,24 +92,23 @@ Spiel mit `-cheats` starten (Entwicklerkonsole `~`).
 Die Verteilung läuft automatisch jede Spielstunde. Verbindungen werden im Savegame
 gespeichert (`<savegame>/FlowLink.xml`).
 
-### Entwickler-Konsolenbefehle
+### Konsolenbefehle
+Immer verfügbar:
 | Befehl | Zweck |
 |---|---|
 | `flowLinkNodes` | eigene Gebäude mit Outputs/Inputs listen |
-| `flowLinkMode <idx> <fillType> <hold\|distribute\|sell\|store>` | Modus setzen |
-| `flowLinkPin <idx> <fillType> <zielIdx>` | Ziel pinnen |
 | `flowLinkList` | konfigurierte Outputs anzeigen |
-| `flowLinkTick` | sofort einen Verteil-Tick auslösen (mit Debug-Ausgabe) |
-| `flowLinkStorages` | alle Ballen-/Palettenlager mit Index auflisten |
-| `flowLinkInspectStorage <idx>` | Struktur eines gelagerten Objekts ausgeben (Debug) |
-| `flowLinkInspectNode <idx>` | Spec-Flags/Produktions-Fill-Types/Stall-Paletten eines Gebäudes (Debug) |
-| `flowLinkTargets <idx> <fillType>` | mögliche Ziele für ein Gut + freie Kapazität (Debug) |
-| `flowLinkScan` | alle güter-relevanten Gebäude nach Spec kategorisiert (Debug) |
-| `flowLinkDump` | ALLE eigenen Gebäude: komplette `spec_`-Liste + In/Outputs + Spec-Übersicht (Debug) |
-| `flowLinkDump <Namensteil>` | dasselbe, gefiltert auf Gebäude mit dem Namensteil (auch fremde Farmen) |
-| `flowLinkFind <Fill-Type-Text>` | wo steckt ein Gut? Zeigt Gebäude, die es HABEN/ANNEHMEN (Debug) |
+| `flowLinkMode <idx> <fillType> <hold\|distribute\|sell\|store\|discard>` | Modus setzen |
+| `flowLinkPin <idx> <fillType> <zielIdx>` | Ziel pinnen |
+| `flowLinkTick` | sofort einen Verteil-Tick auslösen |
 | `flowLinkIgnoreName <Text>` | alle Gebäude mit dem Namensteil ausblenden (z.B. `Dorfbewohner`) |
 | `flowLinkIgnore <idx>` / `flowLinkIgnored` / `flowLinkUnignore <Text\|all>` | einzeln ausblenden / auflisten / wieder einblenden |
+| `flowLinkDebug` | Dev-Diagnose-Kommandos an/aus schalten |
+
+Dev-Diagnose (nur nach `flowLinkDebug` bzw. `FlowLinkMain.DEBUG = true`):
+`flowLinkStorages`, `flowLinkInspectStorage <idx>`, `flowLinkInspectNode <idx>`,
+`flowLinkTargets <idx> <fillType>`, `flowLinkScan`, `flowLinkDump [Namensteil]`,
+`flowLinkFind <Text>`, `flowLinkIcons`, `flowLinkPallets`.
 
 ---
 

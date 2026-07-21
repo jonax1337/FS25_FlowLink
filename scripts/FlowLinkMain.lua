@@ -144,15 +144,39 @@ end
 -- Entwickler-Konsolen-Befehle (R1-Test; die GUI folgt in R2)
 -- ---------------------------------------------------------------------------
 
+-- Dev-Diagnose an/aus. Für Release false: dann werden die Debug-Konsolen-
+-- Kommandos NICHT registriert und die Debug-Prints bleiben still. Zum Debuggen
+-- auf true setzen (oder zur Laufzeit via flowLinkDebug umschalten).
+FlowLinkMain.DEBUG = false
+
 function FlowLinkMain:registerConsoleCommands()
     if FlowLinkMain.consoleRegistered then
         return
     end
+    -- Operative Kommandos (immer verfügbar).
     addConsoleCommand("flowLinkNodes", "Listet eigene Gebäude mit Outputs/Inputs.", "consoleNodes", self)
-    addConsoleCommand("flowLinkMode", "Modus setzen: flowLinkMode <nodeIdx> <fillType> <hold|distribute|sell|store>", "consoleMode", self)
-    addConsoleCommand("flowLinkPin", "Ziel pinnen: flowLinkPin <nodeIdx> <fillType> <zielIdx>", "consolePin", self)
     addConsoleCommand("flowLinkList", "Listet alle konfigurierten Outputs.", "consoleList", self)
+    addConsoleCommand("flowLinkMode", "Modus setzen: flowLinkMode <nodeIdx> <fillType> <hold|distribute|sell|store|discard>", "consoleMode", self)
+    addConsoleCommand("flowLinkPin", "Ziel pinnen: flowLinkPin <nodeIdx> <fillType> <zielIdx>", "consolePin", self)
     addConsoleCommand("flowLinkTick", "Löst sofort einen Verteil-Tick aus.", "consoleTick", self)
+    addConsoleCommand("flowLinkIgnore", "Gebäude ausblenden (nach Index): flowLinkIgnore <nodeIdx>", "consoleIgnore", self)
+    addConsoleCommand("flowLinkIgnoreName", "Alle Gebäude mit Namensteil ausblenden: flowLinkIgnoreName <Text>", "consoleIgnoreName", self)
+    addConsoleCommand("flowLinkIgnored", "Listet ausgeblendete Gebäude.", "consoleIgnored", self)
+    addConsoleCommand("flowLinkUnignore", "Ausblendung aufheben (Namensteil oder 'all'): flowLinkUnignore <Text|all>", "consoleUnignore", self)
+    -- Debug-Diagnose an/aus zur Laufzeit.
+    addConsoleCommand("flowLinkDebug", "Dev-Diagnose-Kommandos an/aus schalten.", "consoleToggleDebug", self)
+
+    if FlowLinkMain.DEBUG then
+        self:registerDebugConsoleCommands()
+    end
+    FlowLinkMain.consoleRegistered = true
+end
+
+-- Dev-only Diagnose-Kommandos (nur bei DEBUG registriert).
+function FlowLinkMain:registerDebugConsoleCommands()
+    if FlowLinkMain.debugConsoleRegistered then
+        return
+    end
     addConsoleCommand("flowLinkInspectStorage", "Debug: Ballenlager-Objekt ausgeben: flowLinkInspectStorage <nodeIdx>", "consoleInspectStorage", self)
     addConsoleCommand("flowLinkStorages", "Listet alle Ballen-/Palettenlager mit Index + Objektzahl.", "consoleStorages", self)
     addConsoleCommand("flowLinkInspectNode", "Debug: Spec-Flags/Produktion/Paletten eines Gebäudes: flowLinkInspectNode <nodeIdx>", "consoleInspectNode", self)
@@ -162,11 +186,17 @@ function FlowLinkMain:registerConsoleCommands()
     addConsoleCommand("flowLinkFind", "Debug: wo steckt ein Gut? flowLinkFind <Text im Fill-Type>", "consoleFind", self)
     addConsoleCommand("flowLinkIcons", "Debug: Icon-Pfad + fileExists je Gebäude.", "consoleIcons", self)
     addConsoleCommand("flowLinkPallets", "Debug: alle Paletten der Welt + nächstes Gebäude + Radius.", "consolePallets", self)
-    addConsoleCommand("flowLinkIgnore", "Gebäude ausblenden (nach Index): flowLinkIgnore <nodeIdx>", "consoleIgnore", self)
-    addConsoleCommand("flowLinkIgnoreName", "Alle Gebäude mit Namensteil ausblenden: flowLinkIgnoreName <Text>", "consoleIgnoreName", self)
-    addConsoleCommand("flowLinkIgnored", "Listet ausgeblendete Gebäude.", "consoleIgnored", self)
-    addConsoleCommand("flowLinkUnignore", "Ausblendung aufheben (Namensteil oder 'all'): flowLinkUnignore <Text|all>", "consoleUnignore", self)
-    FlowLinkMain.consoleRegistered = true
+    FlowLinkMain.debugConsoleRegistered = true
+end
+
+-- Schaltet die Dev-Diagnose zur Laufzeit um (registriert/aktiviert die Tools).
+function FlowLinkMain:consoleToggleDebug()
+    FlowLinkMain.DEBUG = not FlowLinkMain.DEBUG
+    if FlowLinkMain.DEBUG then
+        self:registerDebugConsoleCommands()
+        return "FlowLink: Debug AN (Dev-Kommandos registriert; ggf. schon vorhandene bleiben)."
+    end
+    return "FlowLink: Debug AUS (Dev-Kommandos bleiben bis Neustart registriert, tun aber nichts Schädliches)."
 end
 
 -- Diagnose: warum zeigt ein Gebäude keine/falsche Outputs? Dumpt Spec-Flags,
@@ -812,10 +842,11 @@ function FlowLinkMain:consoleList()
 end
 
 function FlowLinkMain:consoleTick()
-    self.network.debugTick = true
+    self.network.debugTick = FlowLinkMain.DEBUG
     self.network:tick()
     self.network.debugTick = false
-    return "FlowLink: Verteil-Tick ausgeführt (Details siehe FLOWLINK_TICK-Zeilen im Log / flowLinkList)."
+    return "FlowLink: Verteil-Tick ausgeführt."
+        .. (FlowLinkMain.DEBUG and " Details siehe FLOWLINK_TICK-Zeilen im Log." or "")
 end
 
 addModEventListener(FlowLinkMain)
