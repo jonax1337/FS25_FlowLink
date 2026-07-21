@@ -160,6 +160,7 @@ function FlowLinkMain:registerConsoleCommands()
     addConsoleCommand("flowLinkScan", "Debug: alle Produktions-Placeables + warum eins fehlt.", "consoleScan", self)
     addConsoleCommand("flowLinkDump", "Debug ALLES: komplette spec_-Liste eines Gebäudes: flowLinkDump <Namensteil>", "consoleDump", self)
     addConsoleCommand("flowLinkFind", "Debug: wo steckt ein Gut? flowLinkFind <Text im Fill-Type>", "consoleFind", self)
+    addConsoleCommand("flowLinkIcons", "Debug: Icon-Pfad + fileExists je Gebäude.", "consoleIcons", self)
     addConsoleCommand("flowLinkIgnore", "Gebäude ausblenden (nach Index): flowLinkIgnore <nodeIdx>", "consoleIgnore", self)
     addConsoleCommand("flowLinkIgnoreName", "Alle Gebäude mit Namensteil ausblenden: flowLinkIgnoreName <Text>", "consoleIgnoreName", self)
     addConsoleCommand("flowLinkIgnored", "Listet ausgeblendete Gebäude.", "consoleIgnored", self)
@@ -574,6 +575,26 @@ function FlowLinkMain:consoleUnignore(sub)
         end
     end
     return string.format("FlowLink: Ausblendung für %d Gebäude aufgehoben.", n)
+end
+
+-- Diagnose: Icon-Pfad + fileExists je Gebäude. Zeigt, wo fileExists ein
+-- gültiges Icon fälschlich als fehlend meldet (False-Negative bei Archiven).
+function FlowLinkMain:consoleIcons()
+    local nodes = self.network:getSortedNodes(self:getPlayerFarmId(), true)
+    local lines = { "FlowLink ICONS (exists | Pfad):" }
+    for _, node in ipairs(nodes) do
+        local p = node.placeable
+        local file = p.storeItem and p.storeItem.imageFilename
+        if file ~= nil then
+            local ok = (fileExists ~= nil) and fileExists(file)
+            table.insert(lines, string.format("  [%s] %-26s %s",
+                ok and "JA " or "NEIN", (node:getName() or "?"):sub(1, 26), file))
+        else
+            table.insert(lines, string.format("  [--] %-26s (kein imageFilename)", (node:getName() or "?"):sub(1, 26)))
+        end
+    end
+    print(table.concat(lines, "\n"))
+    return string.format("FlowLink ICONS: %d Gebäude (Details im log.txt).", #nodes)
 end
 
 -- Trace: WO steckt ein Gut gerade? Findet alle Fill-Types, deren Name den Text

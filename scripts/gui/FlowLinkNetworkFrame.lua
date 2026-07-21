@@ -336,7 +336,9 @@ function FlowLinkNetworkFrame:populateCellForItemInSection(list, section, index,
         if icon ~= nil then
             local ft = g_fillTypeManager:getFillTypeByIndex(item.fillTypeIndex)
             local file = ft and ft.hudOverlayFilename
-            if file ~= nil and (fileExists == nil or fileExists(file)) then
+            -- Fill-Type-Icons sind gültig (Basisspiel/Mod); Engine löst .png->.dds
+            -- selbst auf, daher KEIN fileExists-Guard (sonst verschwinden sie).
+            if file ~= nil then
                 icon:setImageFilename(file); icon:setVisible(true)
             else
                 icon:setVisible(false)

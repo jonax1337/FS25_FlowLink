@@ -185,16 +185,23 @@ function FlowNode:setProductionOutputSell(fillTypeIndex, sell)
     return true
 end
 
--- Store-Vorschaubild des Placeables (für Listen-Icons). nil falls nicht
--- vorhanden ODER die Datei fehlt (manche Mod-Gebäude referenzieren ein nicht
--- existierendes .dds -> das würde sonst Ladefehler werfen).
+-- Store-Vorschaubild des Placeables (für Listen-Icons). nil NUR wenn die Datei
+-- wirklich fehlt (dann zeigt die UI ein Ersatz-Icon statt Ladefehler).
+-- Wichtig: viele Store-Icons sind als .png angegeben, auf der Platte liegt aber
+-- nur die .dds (Engine lädt sie automatisch) -> fileExists(.png) schlägt fehl,
+-- obwohl das Icon gültig ist. Daher zusätzlich die .dds-Variante prüfen.
 function FlowNode:getIconFilename()
     local p = self.placeable
-    if p.storeItem ~= nil and p.storeItem.imageFilename ~= nil then
-        local f = p.storeItem.imageFilename
-        if fileExists == nil or fileExists(f) then
-            return f
-        end
+    local f = p.storeItem and p.storeItem.imageFilename
+    if f == nil then
+        return nil
+    end
+    if fileExists == nil or fileExists(f) then
+        return f
+    end
+    local dds = f:gsub("%.[Pp][Nn][Gg]$", ".dds")
+    if dds ~= f and fileExists(dds) then
+        return dds
     end
     return nil
 end

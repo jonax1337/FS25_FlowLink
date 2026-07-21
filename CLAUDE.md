@@ -140,10 +140,14 @@ _fs25api/, _fs25scripts/, _ref/  ← LOCAL reference clones, gitignored, NOT par
   delete, no money, no sell point needed — for goods with no market value (e.g. WASTEWATER). Needed
   because SELL on a PRODUCTION uses native DIRECT_SELL which silently backs up for fill types that
   have no selling station. `processOutput` handles it before the sell branch.
-- **Missing store icons:** some mod placeables (e.g. HofBergmann Gartenkomposter) reference a
-  non-existent `icon_*.dds` in `storeItem.imageFilename` → setting it spams "Missing dds file". Guard
-  with `fileExists(f)` in `FlowNode:getIconFilename` (returns nil if absent) and fall back to our own
-  category icon (`FlowLinkNetworkFrame:getFallbackIcon`); also `fileExists`-guard fill-type hud icons.
+- **Icons — the `.png`/`.dds` trap:** `storeItem.imageFilename` (and fill-type `hudOverlayFilename`)
+  are often declared as `.png` but only the `.dds` exists on disk — the engine loads the `.dds`
+  automatically, but `fileExists("...png")` returns FALSE. So DON'T naively `fileExists`-guard icons
+  (it hides valid ones — broke all fill-type/goods icons once). `FlowNode:getIconFilename`: return the
+  path if `fileExists`, ELSE retry with the extension swapped to `.dds`, ELSE nil (only then truly
+  missing → `FlowLinkNetworkFrame:getFallbackIcon` category icon). Fill-type icons need NO guard at
+  all (always valid). Only genuinely-absent files (HofBergmann `icon_gardenComposter.dds`) hit the
+  fallback. Diagnose with `flowLinkIcons` (dumps name/exists/path per building).
 - **FlowLink.xml persistence uses `setString`/`getString`, NOT `setValue`/`getValue`** — the latter
   need a registered XML schema (FlowLink has none) and silently no-op. (Cost us the ignore-list save.)
 - No `Storage:addFillLevel` — add via `setFillLevel(getFillLevel()+d, ft)`.
