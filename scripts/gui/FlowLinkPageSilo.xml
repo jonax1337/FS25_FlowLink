@@ -43,25 +43,6 @@
                 <ThreePartBitmap profile="flRightListSiloSliderBox">
                     <Slider profile="fs25_listSlider" dataElementId="outputList" id="outputListSlider" />
                 </ThreePartBitmap>
-
-                <!-- Detail-Panel fürs gewählte Gut: < >-Umschalter -->
-                <GuiElement profile="flDetailPanelSilo">
-                    <Bitmap profile="fs25_multiTextOptionContainer" id="modeRow" position="0px 0px" focusFallthrough="true">
-                        <MultiTextOption profile="fs25_settingsMultiTextOption" id="modeOption" onClick="onModeOption">
-                            <Text profile="fl_detailLabelSilo" name="label" />
-                        </MultiTextOption>
-                    </Bitmap>
-                    <Bitmap profile="fs25_multiTextOptionContainer" id="rateRow" position="0px -58px" focusFallthrough="true">
-                        <MultiTextOption profile="fs25_settingsMultiTextOption" id="rateOption" onClick="onRateOption">
-                            <Text profile="fl_detailLabelSilo" name="label" />
-                        </MultiTextOption>
-                    </Bitmap>
-                    <Bitmap profile="fs25_multiTextOptionContainer" id="splitRow" position="0px -116px" focusFallthrough="true">
-                        <MultiTextOption profile="fs25_settingsMultiTextOption" id="splitOption" onClick="onSplitOption">
-                            <Text profile="fl_detailLabelSilo" name="label" />
-                        </MultiTextOption>
-                    </Bitmap>
-                </GuiElement>
             </GuiElement>
         </GuiElement>
     </GuiElement>
@@ -78,16 +59,9 @@
         </Profile>
         <Profile name="flRightListSilo" extends="emptyPanel" with="anchorStretchingYLeft pivotTopRight">
             <width value="695px" />
-            <absoluteSizeOffset value="0px 246px" />
+            <absoluteSizeOffset value="0px 56px" />
             <position value="-63px -56px" />
             <selectedWithoutFocus value="false" />
-        </Profile>
-        <Profile name="flDetailPanelSilo" extends="emptyPanel" with="anchorBottomRight pivotBottomRight">
-            <size value="695px 190px" />
-            <position value="-63px 18px" />
-        </Profile>
-        <Profile name="fl_detailLabelSilo" extends="fs25_settingsMultiTextOptionTitle">
-            <position value="-470px 0px" />
         </Profile>
         <Profile name="flRightListSiloSliderBox" extends="fs25_listSliderBox" with="anchorTopRight">
             <absoluteSizeOffset value="0px 56px" />

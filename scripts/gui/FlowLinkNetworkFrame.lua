@@ -19,7 +19,6 @@ function FlowLinkNetworkFrame.new(target, mt)
     local self = TabbedMenuFrameElement.new(target, mt or FlowLinkNetworkFrame_mt)
     self.buildingItems = {}
     self.outputItems = {}
-    self.targetItems = {}
     self.typeIndex = FlowLinkNetworkFrame.TYPE_PRODUCTION
     self.selectedBuildingIndex = 1
     self.selectedOutputIndex = 1
@@ -58,10 +57,6 @@ function FlowLinkNetworkFrame:onGuiSetupFinished()
         self.outputList:setDataSource(self)
         self.outputList:setDelegate(self)
     end
-    if self.targetList ~= nil then
-        self.targetList:setDataSource(self)
-        self.targetList:setDelegate(self)
-    end
     if self.typePaging ~= nil then
         if self.typePaging.setTexts ~= nil then
             self.typePaging:setTexts({
@@ -84,112 +79,6 @@ function FlowLinkNetworkFrame:onGuiSetupFinished()
     if self.rightColumnHeader ~= nil then
         self.rightColumnHeader:setText(g_i18n:getText("flowlink_col_output"))
     end
-    self:setupDetailPanel()
-end
-
--- Detail-Panel: < >-Umschalter fürs gewählte Gut (nur wo im XML vorhanden).
-local function setDetailLabel(option, text)
-    if option ~= nil then
-        local lbl = option:getDescendantByName("label")
-        if lbl ~= nil then lbl:setText(text) end
-    end
-end
-
-local function tintDetailRow(row)
-    if row == nil or row.setImageColor == nil then return end
-    if g_gui ~= nil and g_gui.presets ~= nil and g_gui.presets["fs25_colorGreyDark"] ~= nil then
-        row:setImageColor(1, unpack(GuiUtils.getColorArray(g_gui.presets["fs25_colorGreyDark"])))
-    else
-        row:setImageColor(1, 0.1, 0.11, 0.14, 0.6)
-    end
-end
-
-function FlowLinkNetworkFrame:setupDetailPanel()
-    tintDetailRow(self.modeRow)
-    tintDetailRow(self.rateRow)
-    tintDetailRow(self.splitRow)
-    if self.modeOption ~= nil then
-        local texts = {}
-        for _, m in ipairs(FlowOutput.MODES) do
-            table.insert(texts, g_i18n:getText(FlowOutput.MODE_L10N[m]))
-        end
-        self.modeOption:setTexts(texts)
-        setDetailLabel(self.modeOption, g_i18n:getText("flowlink_label_mode"))
-    end
-    if self.rateOption ~= nil then
-        local texts = {}
-        for _, v in ipairs(FlowOutput.RATE_PRESETS) do
-            table.insert(texts, v == false and g_i18n:getText("flowlink_rateUnlimited") or string.format("%d L/h", v))
-        end
-        self.rateOption:setTexts(texts)
-        setDetailLabel(self.rateOption, g_i18n:getText("flowlink_label_rate"))
-    end
-    if self.splitOption ~= nil then
-        self.splitOption:setTexts({
-            g_i18n:getText("flowlink_split_priority"),
-            g_i18n:getText("flowlink_split_even"),
-        })
-        setDetailLabel(self.splitOption, g_i18n:getText("flowlink_label_split"))
-    end
-end
-
--- Konfig des aktuell gewählten Ausgangs (angelegt, falls noch nicht vorhanden).
-function FlowLinkNetworkFrame:getSelectedCfg()
-    local building = self:getSelectedBuilding()
-    local item = self:getSelectedOutput()
-    local network = self:getNetwork()
-    if building == nil or item == nil or network == nil then
-        return nil
-    end
-    return network:getOrCreateOutputConfig(building:getUniqueId(), item.fillTypeIndex)
-end
-
--- Widget-Stände auf den gewählten Ausgang setzen (ohne onClick auszulösen).
-function FlowLinkNetworkFrame:refreshDetailPanel()
-    local cfg = self:getSelectedCfg()
-    if self.modeOption ~= nil and cfg ~= nil then
-        local idx = 1
-        for i, m in ipairs(FlowOutput.MODES) do if m == cfg.mode then idx = i break end end
-        self.modeOption:setState(idx, false)
-    end
-    if self.rateOption ~= nil and cfg ~= nil then
-        local idx = 1
-        for i, v in ipairs(FlowOutput.RATE_PRESETS) do
-            local val = (v == false) and nil or v
-            if val == cfg.ratePerHour then idx = i break end
-        end
-        self.rateOption:setState(idx, false)
-    end
-    if self.splitOption ~= nil and cfg ~= nil then
-        self.splitOption:setState(cfg.splitMode == FlowOutput.SPLIT_EVEN and 2 or 1, false)
-    end
-    -- Aufteilungs-ZEILE nur bei >1 Ziel zeigen (sonst leerer grauer Kasten).
-    if self.splitRow ~= nil and self.splitRow.setVisible ~= nil then
-        self.splitRow:setVisible(cfg ~= nil and #cfg.targetUniqueIds > 1)
-    end
-end
-
-function FlowLinkNetworkFrame:onModeOption()
-    local cfg = self:getSelectedCfg()
-    if cfg == nil or self.modeOption == nil then return end
-    cfg.mode = FlowOutput.MODES[self.modeOption:getState()] or cfg.mode
-    if cfg.mode ~= FlowOutput.MODE_DISTRIBUTE then cfg:clearTargets() end
-    self:refreshOutputs()
-end
-
-function FlowLinkNetworkFrame:onRateOption()
-    local cfg = self:getSelectedCfg()
-    if cfg == nil or self.rateOption == nil then return end
-    local v = FlowOutput.RATE_PRESETS[self.rateOption:getState()]
-    cfg.ratePerHour = (v == false) and nil or v
-    self:refreshOutputs()
-end
-
-function FlowLinkNetworkFrame:onSplitOption()
-    local cfg = self:getSelectedCfg()
-    if cfg == nil or self.splitOption == nil then return end
-    cfg.splitMode = (self.splitOption:getState() == 2) and FlowOutput.SPLIT_EVEN or FlowOutput.SPLIT_PRIORITY
-    self:refreshOutputs()
 end
 
 function FlowLinkNetworkFrame:onFrameOpen()
@@ -341,17 +230,6 @@ function FlowLinkNetworkFrame:onListSelectionChanged(list, section, index)
             self.selectedOutputIndex = index
         end
         self:updateButtons()
-        self:refreshDetailPanel()
-        self:refreshTargets()
-    elseif list == self.targetList then
-        -- Ziel an-/abwählen (Mehrfachauswahl).
-        local node = (type(index) == "number") and self.targetItems[index] or nil
-        local cfg = self:getSelectedCfg()
-        if node ~= nil and cfg ~= nil then
-            cfg:toggleTarget(node:getUniqueId())
-            if cfg:hasTargets() then cfg.mode = FlowOutput.MODE_DISTRIBUTE end
-            self:refreshOutputs()   -- aktualisiert Werte + Häkchen + Panel
-        end
     end
 end
 
@@ -375,30 +253,6 @@ function FlowLinkNetworkFrame:refreshOutputs()
     if self.outputList ~= nil then
         self.outputList:reloadData()
     end
-    self:refreshDetailPanel()
-    self:refreshTargets()
-end
-
--- Kandidaten-Ziele für das gewählte Gut (kompatible eigene Gebäude). Nur wenn
--- die Ziel-Spalte im XML existiert (3-Spalten-Layout).
-function FlowLinkNetworkFrame:refreshTargets()
-    if self.targetList == nil then
-        return
-    end
-    self.targetItems = {}
-    local building = self:getSelectedBuilding()
-    local item = self:getSelectedOutput()
-    local network = self:getNetwork()
-    if building ~= nil and item ~= nil and network ~= nil then
-        local sourceId = building:getUniqueId()
-        local ft = item.fillTypeIndex
-        for _, node in ipairs(network:getSortedNodes(self:getPlayerFarmId())) do
-            if node:getUniqueId() ~= sourceId and node:supportsInput(ft) then
-                table.insert(self.targetItems, node)
-            end
-        end
-    end
-    self.targetList:reloadData()
 end
 
 function FlowLinkNetworkFrame:getSelectedOutput()
@@ -431,9 +285,15 @@ function FlowLinkNetworkFrame:getOutputValueText(item)
     end
     local cfg = network:getEffectiveConfig(building:getUniqueId(), item.fillTypeIndex)
     local parts = { cfg:getModeTitle() }
-    -- Anzahl Ziele knapp anzeigen (Details/Auswahl stehen in der Ziel-Spalte).
     if cfg.mode == FlowOutput.MODE_DISTRIBUTE and cfg:hasTargets() then
-        parts[1] = parts[1] .. string.format(" (%d)", #cfg.targetUniqueIds)
+        local n = #cfg.targetUniqueIds
+        if n == 1 then
+            local target = network:getNodeByUniqueId(cfg.targetUniqueIds[1])
+            parts[1] = parts[1] .. " -> " .. (target and target:getName() or "?")
+        else
+            -- mehrere Ziele: Anzahl + Aufteilungsmodus
+            parts[1] = parts[1] .. string.format(" -> %d Ziele (%s)", n, cfg:getSplitModeTitle())
+        end
     end
     if (cfg.mode == FlowOutput.MODE_DISTRIBUTE or cfg.mode == FlowOutput.MODE_STORE)
         and cfg.ratePerHour ~= nil then
@@ -453,24 +313,11 @@ end
 function FlowLinkNetworkFrame:getNumberOfItemsInSection(list, section)
     if list == self.buildingList then
         return #self.buildingItems
-    elseif list == self.targetList then
-        return #self.targetItems
     end
     return #self.outputItems
 end
 
 function FlowLinkNetworkFrame:populateCellForItemInSection(list, section, index, cell)
-    if list == self.targetList then
-        local node = self.targetItems[index]
-        if node == nil then return end
-        local title = cell:getAttribute("title")
-        if title ~= nil then
-            local cfg = self:getSelectedCfg()
-            local checked = cfg ~= nil and cfg:hasTarget(node:getUniqueId())
-            title:setText((checked and "[x]  " or "[  ]  ") .. (node:getName() or "?"))
-        end
-        return
-    end
     if list == self.buildingList then
         local node = self.buildingItems[index]
         if node == nil then return end
