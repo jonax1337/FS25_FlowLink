@@ -52,6 +52,9 @@
         <text name="flowlink_mode_discard" text="Discard"/>
         <text name="flowlink_split_priority" text="Priority"/>
         <text name="flowlink_split_even" text="Even"/>
+        <text name="flowlink_label_mode" text="Mode"/>
+        <text name="flowlink_label_rate" text="Rate/h"/>
+        <text name="flowlink_label_split" text="Split"/>
         <text name="flowlink_noSources" text="No owned facilities with an output found."/>
         <text name="flowlink_noTargets" text="No matching target facility for these goods."/>
         <text name="ui_flowLinkPage" text="FlowLink"/>
