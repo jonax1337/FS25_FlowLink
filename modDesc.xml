@@ -9,12 +9,28 @@
     </title>
 
     <description>
-        <en><![CDATA[Cable your productions, silos and animal husbandries together by their input/output fill types. Goods flow automatically from one building's output to another's matching input.
+        <en><![CDATA[Automatic farm logistics - without drawing a single route.
 
-An improved take on the "Distribution" concept.]]></en>
-        <de><![CDATA[Verkable deine Produktionen, Silos und Tierställe anhand ihrer Input/Output-Fill-Types. Güter fließen automatisch vom Output eines Gebäudes in den passenden Input eines anderen.
+Just set a mode per building output (Keep, Distribute, Sell, Store, Discard) and FlowLink moves your goods automatically every in-game hour, based on demand and proximity. Milk to the dairy, grain to the mill, slurry to the biogas plant - all on its own.
 
-Eine verbesserte Umsetzung des "Distribution"-Konzepts.]]></de>
+- Own full-screen menu (press O), no dependencies
+- Productions, silos, animal barns, bale/pallet storages, manure heaps
+- Processing chains (e.g. wash > dry > press wool) run fully automatically
+- Works with base-game AND modded buildings - full Hof Bergmann support
+- Only your own buildings; nothing gets modified; everything is saved
+
+Inspired by the "Distribution" concept.]]></en>
+        <de><![CDATA[Automatische Hof-Logistik - ohne eine einzige Route zu zeichnen.
+
+Stelle pro Gebäude-Ausgang einfach einen Modus ein (Behalten, Verteilen, Verkaufen, Lagern, Verwerfen) - FlowLink bewegt deine Güter dann jede Spielstunde automatisch nach Bedarf und Nähe. Milch zur Molkerei, Getreide zur Mühle, Gülle in die Biogasanlage - ganz von allein.
+
+- Eigenes Vollbild-Menü (Taste O), keine Abhängigkeiten
+- Produktionen, Silos, Ställe, Ballen-/Palettenlager, Misthaufen
+- Verarbeitungsketten (z.B. Wolle waschen > trocknen > pressen) laufen vollautomatisch
+- Funktioniert mit Basisspiel- UND Mod-Gebäuden - volle Hof-Bergmann-Unterstützung
+- Nur deine Gebäude; nichts wird verändert; alles wird gespeichert
+
+Inspiriert vom "Distribution"-Konzept.]]></de>
     </description>
 
     <iconFilename>icon_FlowLink.dds</iconFilename>

@@ -1,149 +1,169 @@
-# FlowLink — Farming Simulator 25
+<div align="center">
 
-**Verkable deine Höfe: konfiguriere pro Gebäude-Ausgang, was mit den Gütern passiert — der Rest fließt automatisch.**
+# 🚜 FlowLink
 
-FlowLink ist ein Logistik-Mod für den Landwirtschafts-Simulator 25 (GIANTS Engine 10),
-inspiriert von *Distribution Redux*, aber mit einem **hybriden** Modell und einer
-**nativen, eigenen Menü-Oberfläche**. Statt jede Route mühsam zu zeichnen, setzt du je
-Ausgang einen Modus (und optional ein festes Ziel) — jede Spielstunde verteilt FlowLink
-die Güter automatisch nach **Bedarf und Nähe**.
+### Automatische Hof-Logistik für den Landwirtschafts-Simulator 25
 
-> Status: **funktionsfähige Beta** (Singleplayer getestet). Siehe [Roadmap](#roadmap--offene-punkte).
+**Verkable deine Höfe.** Sag pro Gebäude einfach, *was mit den Gütern passieren soll* —
+den Rest erledigt FlowLink. Kein Routen-Zeichnen, keine Anhänger-Fahrten, keine Handarbeit.
+
+*Milch fließt zur Molkerei. Getreide zur Mühle. Gülle in die Biogasanlage. Ganz von allein.*
+
+</div>
 
 ---
 
-## Was es kann
+## ✨ Was FlowLink macht
 
-- **Kein Route-Zeichnen.** Pro Gebäude-Output ein Modus:
-  - **Behalten** – nichts tun (Standard)
-  - **Verteilen** – an den nächsten Bedarfsträger liefern; optional an ein **fest gepinntes Ziel**
-  - **Verkaufen** – Direktverkauf (Produktionen nativ; sonst zum Marktpreis)
-  - **Lagern** – Überschuss in Silos schieben
-  - **Verwerfen** – ersatzlos entfernen (für Güter ohne Marktwert, z.B. Schmutzwasser)
-- **Bedarfs- & nähebasiert:** liefert an das nächstgelegene eigene Gebäude, das die Ware braucht.
-- **Einstellbare Transport-Menge** (Liter/Stunde) pro Ausgang, plus globale Transportgebühr.
-- **Verarbeitungsketten laufen automatisch:** in eine FlowLink-Kette eingebundene Produktionen
-  werden automatisch eingeschaltet und mit Wasser versorgt (z.B. Wolle waschen → trocknen → pressen).
-- **Funktioniert mit Basisspiel- UND Mod-Gebäuden** — FlowLink liest/schreibt die Storages
-  zur Laufzeit, ohne die Gebäude zu verändern (keine Platzables, keine Abhängigkeiten).
-- **Nur deine eigenen** Gebäude werden angezeigt und verlinkt.
-- **Eigenes Vollbild-Menü** (Hotkey **O**) mit nativen GIANTS-Widgets — vier Reiter:
-  Produktionen · Silos/Lager · Ställe · Einstellungen.
+Du öffnest ein sauberes Vollbild-Menü (**Taste `O`**), wählst ein Gebäude und stellst pro Ausgang
+einen **Modus** ein. Ab dann verteilt FlowLink deine Güter **jede Spielstunde automatisch** — nach
+**Bedarf und Nähe**.
 
-## Wie es funktioniert
+| Modus | Was passiert |
+|:--|:--|
+| 🅷 **Behalten** | Nichts tun (Standard) |
+| ➡️ **Verteilen** | An das nächste eigene Gebäude liefern, das die Ware braucht — oder an ein **festes Ziel** |
+| 💰 **Verkaufen** | Direktverkauf bzw. zum Marktpreis |
+| 📦 **Lagern** | Überschuss in deine Silos schieben |
+| 🗑️ **Verwerfen** | Ersatzlos entfernen — perfekt für Abfälle ohne Marktwert (z.B. Schmutzwasser) |
 
-Jede Spielstunde geht FlowLink jeden konfigurierten Ausgang durch und handelt je nach Modus.
-Beim Verteilen wird bis zur eingestellten Menge/h an das **gepinnte Ziel** oder — automatisch —
-an das **nächstgelegene** eigene Gebäude geliefert, das die Ware braucht.
+**Highlights:**
 
-```mermaid
-flowchart TD
-    A[Jede Spielstunde] --> B[Für jeden konfigurierten Ausgang]
-    B --> C{Modus?}
-    C -->|Behalten| Z[nichts tun]
-    C -->|Verkaufen| S[Direktverkauf]
-    C -->|Verteilen / Lagern| D[Ziel bestimmen:<br/>gepinnt oder nächster Bedarf]
-    D --> E[Güter bewegen<br/>min. verfügbar / freier Platz / Menge-h]
-    E --> F[Transportgebühr abbuchen]
-```
+- 🔗 **Kein Route-Zeichnen** — ein Klick pro Gebäude-Ausgang, fertig.
+- 🧠 **Bedarfs- & nähebasiert** — liefert automatisch ans nächstgelegene Gebäude mit Bedarf.
+- ⚙️ **Verarbeitungsketten laufen von selbst** — eingebundene Produktionen werden automatisch
+  eingeschaltet und mit Wasser versorgt (z.B. **Wolle: waschen → trocknen → pressen → verkaufen**).
+- 🎚️ **Durchsatz regeln** — Liter/Stunde pro Ausgang, plus optionale Transportgebühr.
+- 🙈 **Aufräumen** — fremde/ungewollte Gebäude ausblenden; Umschalter „Aktive ↔ Ausgeblendete".
+- 🔒 **Nur deine Gebäude** werden angezeigt und verlinkt.
+- 💾 **Alles wird gespeichert** — deine Verbindungen bleiben im Savegame erhalten.
 
-Technisch werden pro Gebäudetyp die passenden Storages angesprochen — Produktion → `productionPoint.storage`,
-Silo → `spec_silo.storages`, Stall → `getHusbandryFillLevel` / `addFood` / `addHusbandryFillLevelFromTool`,
-Ballenlager → ganze Objekte aus `spec_objectStorage` entladen. Nur eigene Gebäude, server-autoritativ.
+---
 
-## Unterstützte Gebäude & Güter
+## 🏭 Unterstützte Gebäude & Güter
 
 | Typ | Als Quelle | Als Ziel |
-|---|---|---|
-| **Produktionen** (Basis + Mod, z.B. `extendedProductionPoint`) | alle Outputs | alle Inputs |
-| **Factories** (Mod-Map-Produktionen) | Output-Fill-Types | Input-Fill-Types |
-| **Silos / Lager** | alle Fill-Types | alle Fill-Types |
-| **Ställe** | Milch, Gülle, Mist, **Wolle/Eier** (auch freistehende Paletten im Umkreis) | Futter (Heu, Silage, Gras, TMR), **Stroh/Einstreu**, Wasser |
-| **Ballen-/Palettenlager** | entlädt ganze Ballen/Paletten (Liter) | — |
+|:--|:--|:--|
+| **Produktionen** (Basis **und** Mod) | alle Erzeugnisse | alle Zutaten |
+| **Silos & Lager** | alle Fill-Types | alle Fill-Types |
+| **Ställe** | Milch, Gülle, Mist, **Wolle & Eier** | Futter, **Stroh/Einstreu**, Wasser |
+| **Ballen- & Palettenlager** | entlädt ganze Ballen/Paletten | — |
 | **Misthaufen** | Mist | Mist |
 
-*Beispiele:* Kuhstall → Molkerei → Laden · Getreidesilo → Mühle → Bäckerei ·
-Stroh-Ballenlager → Kuhstall (Einstreu) · Heu-Ballenlager → Stall (Futter).
+> **Clever:** Wolle & Eier landen im Spiel als **freistehende Paletten** — FlowLink sammelt sie
+> automatisch im Umkreis des Stalls/der Produktion ein. Kein manuelles Aufladen mehr.
 
 ---
 
-## Installation
+## 🐑 Volle Unterstützung für **Hof Bergmann**
 
-**Spieler:** Den Ordner als ZIP `FS25_FlowLink.zip` packen (die `modDesc.xml` muss im
-ZIP-Wurzelverzeichnis liegen) und in `…/My Games/FarmingSimulator2025/mods/` ablegen.
+FlowLink wurde ausgiebig auf der beliebten **Hof-Bergmann-Map** getestet und unterstützt deren
+eigenes Produktionssystem (`extendedProductionPoint`) vollständig:
 
-**Entwicklung:** Den Projektordner per Verzeichnis-Junction in den mods-Ordner verlinken:
-```
-mklink /J "…\mods\FS25_FlowLink" "…\FlowLink"
-```
-Spiel mit `-cheats` starten (Entwicklerkonsole `~`).
+- ✅ Alle Hof-Bergmann-Produktionen (Brutschrank, Butter, Käse, Backerei-Stufen, Kartoffeldämpfer …)
+  werden als Quelle **und** Ziel erkannt.
+- ✅ Die komplette **Schafwoll-Kette** läuft vollautomatisch: geschorene Wolle → Waschmaschine →
+  Trockner → Ballenpresse → Verkauf.
+- ✅ Gewächshäuser, Ställe, Misthaufen, Gülle-Handling — alles dabei.
 
-## Bedienung
+Und weil FlowLink generisch auf die Spiel-Schnittstellen zugreift, funktioniert es genauso mit dem
+**Basisspiel** und den meisten anderen **Map- & Gebäude-Mods** — ganz ohne Abhängigkeiten.
 
-1. Zu Fuß **O** drücken → FlowLink-Menü öffnet sich.
-2. Reiter links wählen (Produktionen / Silos / Ställe / Einstellungen).
-3. Links ein **Gebäude** wählen → rechts erscheinen dessen **Ausgänge** mit Modus/Ziel/Menge.
-4. Ausgang markieren, unten:
-   - **Modus wechseln** – Behalten → Verteilen → Verkaufen → Lagern
-   - **Ziel wechseln** – automatisch (nächstes) ↔ ein festes Gebäude
-   - **Menge/h wechseln** – Durchsatz begrenzen
-5. **Einstellungen**-Reiter: Transportgebühr & Standard-Menge/h (native `< Wert >`-Umschalter).
+> 💡 **Tipp:** Hof Bergmann ordnet einige Dorf-Gebäude (z.B. die „Güllegrube (Dorfbewohner)")
+> technisch deiner Farm zu. Willst du die nicht in der Liste haben, blende sie mit einem Befehl
+> gesammelt aus: `flowLinkIgnoreName Dorfbewohner` (rückgängig mit `flowLinkUnignore Dorfbewohner`).
 
-Die Verteilung läuft automatisch jede Spielstunde. Verbindungen werden im Savegame
-gespeichert (`<savegame>/FlowLink.xml`).
+---
 
-### Konsolenbefehle
-Immer verfügbar:
+## 🎮 Bedienung
+
+1. Zu Fuß **`O`** drücken → das FlowLink-Menü öffnet sich.
+2. Oben den **Reiter** wählen: *Produktionen · Silos/Lager · Ställe · Einstellungen*.
+3. Links ein **Gebäude** wählen → rechts erscheinen seine **Ausgänge**.
+4. Einen Ausgang markieren und unten einstellen:
+   - **Modus wechseln** — Behalten → Verteilen → Verkaufen → Lagern → Verwerfen
+   - **Ziel wechseln** — automatisch (nächstes) ↔ ein festes Gebäude
+   - **Menge/h wechseln** — den Durchsatz begrenzen
+5. Fertig — die Verteilung läuft ab jetzt jede Spielstunde von selbst.
+
+Im **Einstellungen**-Reiter stellst du Transportgebühr und Standard-Menge/h ein.
+
+---
+
+## 📦 Installation
+
+1. Den Ordner als ZIP **`FS25_FlowLink.zip`** packen (die `modDesc.xml` muss im Wurzelverzeichnis
+   des ZIPs liegen).
+2. Die ZIP nach `…/My Games/FarmingSimulator2025/mods/` kopieren.
+3. Im Spiel unter **Mods** aktivieren. Fertig.
+
+---
+
+## ✅ Kompatibilität
+
+- **Farming Simulator 25** (GIANTS Engine 10).
+- Kompatibel mit **Basisspiel-, Map- und Gebäude-Mods** — FlowLink verändert keine Gebäude und hat
+  keine Abhängigkeiten.
+- **Singleplayer:** vollständig getestet. **Multiplayer:** server-autoritativ, aber noch ungetestet.
+
+---
+
+## ❓ FAQ
+
+**Verändert der Mod meine Gebäude?**
+Nein. FlowLink liest und schreibt nur die vorhandenen Lager zur Laufzeit — keine platzierten Objekte,
+keine Speicher-Manipulation an den Gebäuden selbst.
+
+**Kostet der Transport etwas?**
+Nur wenn du willst — die Transportgebühr pro Liter ist einstellbar (Standard: aus).
+
+**Was ist mit Fahrsilos?**
+Fahrsilos nutzen ein Flächen-/Density-Map-System, das sich nicht sauber beschreiben lässt — sie sind
+bewusst **nicht** eingebunden.
+
+---
+
+## 🗺️ Ausblick
+
+- Multiplayer-Synchronisation
+- Ziel-Auswahl für **mehrere Ziele** direkt im Menü (Backend ist bereits fertig)
+- Hilfe-Reiter im Menü
+
+---
+
+<details>
+<summary>🛠️ <b>Für Profis: Konsolenbefehle</b> (Entwicklerkonsole <code>~</code>)</summary>
+
+<br>
+
 | Befehl | Zweck |
-|---|---|
-| `flowLinkNodes` | eigene Gebäude mit Outputs/Inputs listen |
-| `flowLinkList` | konfigurierte Outputs anzeigen |
+|:--|:--|
+| `flowLinkNodes` | eigene Gebäude mit Aus-/Eingängen auflisten |
+| `flowLinkList` | alle konfigurierten Ausgänge anzeigen |
 | `flowLinkMode <idx> <fillType> <hold\|distribute\|sell\|store\|discard>` | Modus setzen |
-| `flowLinkPin <idx> <fillType> <zielIdx>` | Ziel pinnen |
+| `flowLinkPin <idx> <fillType> <ziel1> [ziel2] …` | ein **oder mehrere** Ziele pinnen |
+| `flowLinkSplit <idx> <fillType> <priority\|even>` | Aufteilung bei mehreren Zielen |
 | `flowLinkTick` | sofort einen Verteil-Tick auslösen |
-| `flowLinkIgnoreName <Text>` | alle Gebäude mit dem Namensteil ausblenden (z.B. `Dorfbewohner`) |
-| `flowLinkIgnore <idx>` / `flowLinkIgnored` / `flowLinkUnignore <Text\|all>` | einzeln ausblenden / auflisten / wieder einblenden |
-| `flowLinkDebug` | Dev-Diagnose-Kommandos an/aus schalten |
+| `flowLinkIgnoreName <Text>` · `flowLinkIgnore <idx>` · `flowLinkIgnored` · `flowLinkUnignore <Text\|all>` | Gebäude aus-/einblenden |
+| `flowLinkDebug` | zusätzliche Diagnose-Befehle an-/ausschalten |
 
-Dev-Diagnose (nur nach `flowLinkDebug` bzw. `FlowLinkMain.DEBUG = true`):
-`flowLinkStorages`, `flowLinkInspectStorage <idx>`, `flowLinkInspectNode <idx>`,
-`flowLinkTargets <idx> <fillType>`, `flowLinkScan`, `flowLinkDump [Namensteil]`,
-`flowLinkFind <Text>`, `flowLinkIcons`, `flowLinkPallets`.
+**Mehrere Ziele** lassen sich aktuell so einstellen (Menü-Auswahl folgt):
+`flowLinkPin 9 MILK 3 16` und `flowLinkSplit 9 MILK even` — Milch je zur Hälfte an zwei Betriebe.
 
----
+</details>
 
-## Roadmap / offene Punkte
+## 🙏 Credits
 
-- [x] ~~Misthaufen~~ eingebaut (Quelle & Ziel, Mist)
-- [ ] **Fahrsilos** (`spec_bunkerSilo`) — technisch nur *lesend* möglich (Density-Map/Flächen-System,
-      kein sauberer Liter-Zugriff); Integration als Quelle/Ziel bewusst ausgelassen
-- [x] ~~**Paletten**-Lese-Logik (Object-Storage: Saatgut/Dünger/Ballen)~~ im Spiel bestätigt
-- [x] ~~**Wolle/Eier** aus Ställen~~ eingebaut über `spec_husbandryPallets` (physischer Paletten-Spawner, nur Quelle)
-- [x] ~~Verkaufen auch für Silos/Ställe~~ eingebaut (Nicht-Produktionen: Entnahme + Gutschrift
-      zum Marktpreis via `economyManager:getPricePerLiter`; Produktionen weiterhin nativ)
-- [ ] **Multiplayer**-Sync über eigene Events (aktuell server-autoritativ, MP ungetestet)
-- [ ] Hilfe-Reiter im Menü, gaze-Shortcut (Gebäude anvisieren + Taste)
-- [x] ~~Komprimierte DDS-Icons~~ neu erzeugt (DXT5) + eigene Motive; Generator: `tools/make_icons.py`
-- [ ] Inline-`< Wert >`-Widgets pro Output-Zeile (statt unterer Buttons)
+- Interaktions-Idee inspiriert von **Distribution Redux** (Bones).
+- UI-Muster orientiert an **Courseplay**.
+- Getestet mit **Hof Bergmann**.
 
-## Kompatibilität & Technik
+## 📄 Lizenz
 
-- FS25 / GIANTS Engine 10, `descVersion="107"`.
-- Globales Script (kein Placeable-Spec) — greift generisch auf `productionPoint`, `spec_silo`,
-  `spec_husbandry*`, `spec_objectStorage` zu. Deshalb kompatibel mit Basisspiel- und Mod-Gebäuden.
-- Server-autoritativ; Storages syncen über ihre eigenen Dirty-Flags.
+[MIT](LICENSE) © 2026 Jonas Laux
 
-## Credits & Referenzen
+<div align="center">
 
-- Interaktions-Modell inspiriert von **Distribution Redux** (Bones).
-- UI-Muster (eigenes TabbedMenu, native Settings-Widgets) orientiert an **Courseplay** und
-  **FS25_TerraFarm** / **FS25_GarageMenu**.
-- Base-Game-API-Referenz: `MyGameSteamOfficial/fs25-lua-api`.
+*Mit ❤️ und Claude Code entwickelt.*
 
-## Lizenz
-
-[MIT](LICENSE) © 2026 Jonas Laux.
-
----
-
-*Entwickelt mit Unterstützung von Claude Code.*
+</div>
