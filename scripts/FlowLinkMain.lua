@@ -160,6 +160,8 @@ function FlowLinkMain:registerConsoleCommands()
     addConsoleCommand("flowLinkPin", "Ziel(e) pinnen: flowLinkPin <nodeIdx> <fillType> <zielIdx> [zielIdx2] ...", "consolePin", self)
     addConsoleCommand("flowLinkSplit", "Aufteilung setzen: flowLinkSplit <nodeIdx> <fillType> <priority|even>", "consoleSplit", self)
     addConsoleCommand("flowLinkTick", "Löst sofort einen Verteil-Tick aus.", "consoleTick", self)
+    addConsoleCommand("flowLinkStats", "Zeigt die FlowLink-Statistik (Summen, Top-Güter, 24h).", "consoleStats", self)
+    addConsoleCommand("flowLinkStatsReset", "Setzt die FlowLink-Statistik zurück.", "consoleStatsReset", self)
     addConsoleCommand("flowLinkIgnore", "Gebäude ausblenden (nach Index): flowLinkIgnore <nodeIdx>", "consoleIgnore", self)
     addConsoleCommand("flowLinkIgnoreName", "Alle Gebäude mit Namensteil ausblenden: flowLinkIgnoreName <Text>", "consoleIgnoreName", self)
     addConsoleCommand("flowLinkIgnored", "Listet ausgeblendete Gebäude.", "consoleIgnored", self)
@@ -877,6 +879,58 @@ function FlowLinkMain:consoleTick()
     self.network.debugTick = false
     return "FlowLink: Verteil-Tick ausgeführt."
         .. (FlowLinkMain.DEBUG and " Details siehe FLOWLINK_TICK-Zeilen im Log." or "")
+end
+
+-- Zeigt die gesammelte Statistik: Summen, Netto, Top-Güter + 24h-Durchsatz.
+function FlowLinkMain:consoleStats()
+    local stats = self.network ~= nil and self.network.stats
+    if stats == nil then
+        return "FlowLink: keine Statistik verfügbar."
+    end
+    local function liters(v) return string.format("%.0f L", v or 0) end
+    local function money(v) return string.format("%.0f", v or 0) end
+
+    local t = stats:getTotals()
+    local avg, peak = stats:getHourlyStats()
+    local lines = {
+        "FlowLink STATISTIK (Lebenszeit):",
+        string.format("  bewegt=%s  verkauft=%s  verworfen=%s", liters(t.moved), liters(t.sold), liters(t.discarded)),
+        string.format("  Erlöse=%s  Gebühren=%s  Wasser=%s  -> NETTO=%s",
+            money(t.revenue), money(t.fees), money(t.waterCost), money(t.net)),
+        string.format("  24h-Durchsatz: Ø %s/h, Spitze %s/h", liters(avg), liters(peak)),
+        "  Top-Güter (bewegt+verkauft+verworfen):",
+    }
+    local rows = stats:getFillTypeRows()
+    for i = 1, math.min(8, #rows) do
+        local r = rows[i]
+        table.insert(lines, string.format("    %2d. %-22s %s (bewegt %s, verk %s, verw %s)",
+            i, (g_fillTypeManager:getFillTypeTitleByIndex(r.fillTypeIndex) or "?"):sub(1, 22),
+            liters(r.total), liters(r.moved), liters(r.sold), liters(r.discarded)))
+    end
+    if #rows == 0 then
+        table.insert(lines, "    (noch keine Bewegung erfasst -- warte einen Tick / flowLinkTick)")
+    end
+
+    local nodeMap = self.network:buildNodeMap(true)
+    local top = stats:getTopNodes(5)
+    if #top > 0 then
+        table.insert(lines, "  Aktivste Gebäude (Laufzeit):")
+        for i, n in ipairs(top) do
+            local node = nodeMap[n.uniqueId]
+            table.insert(lines, string.format("    %2d. %-24s %s", i,
+                (node and node:getName() or "?"):sub(1, 24), liters(n.total)))
+        end
+    end
+    print(table.concat(lines, "\n"))
+    return "FlowLink STATISTIK: Details im log.txt."
+end
+
+function FlowLinkMain:consoleStatsReset()
+    if self.network ~= nil and self.network.stats ~= nil then
+        self.network.stats:reset()
+        return "FlowLink: Statistik zurückgesetzt."
+    end
+    return "FlowLink: keine Statistik verfügbar."
 end
 
 addModEventListener(FlowLinkMain)

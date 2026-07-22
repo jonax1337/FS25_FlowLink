@@ -5,6 +5,7 @@
         <FrameReference ref="flowLinkPageProduction" name="flowLinkPageProduction" id="pageProduction" />
         <FrameReference ref="flowLinkPageSilo" name="flowLinkPageSilo" id="pageSilo" />
         <FrameReference ref="flowLinkPageHusbandry" name="flowLinkPageHusbandry" id="pageHusbandry" />
+        <FrameReference ref="flowLinkPageStats" name="flowLinkPageStats" id="pageStats" />
         <FrameReference ref="flowLinkPageSettings" name="flowLinkPageSettings" id="pageSettings" />
     </Paging>
     <Bitmap profile="fs25_tabListContainer" id="header">

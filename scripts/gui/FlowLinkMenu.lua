@@ -36,6 +36,7 @@ function FlowLinkMenu.setupGui(modDirectory)
     MessageType.GUI_FLOWLINK_OPEN = nextMessageTypeId()
 
     FlowLinkNetworkFrame.setupGui(modDirectory)
+    FlowLinkStatsFrame.setupGui(modDirectory)
     FlowLinkSettingsFrame.setupGui(modDirectory)
 
     g_flowLinkMenu = FlowLinkMenu.new(nil, nil, g_messageCenter, g_i18n, g_inputBinding)
@@ -52,7 +53,7 @@ function FlowLinkMenu:onGuiSetupFinished()
 end
 
 function FlowLinkMenu:getAllPages()
-    return { self.pageProduction, self.pageSilo, self.pageHusbandry, self.pageSettings }
+    return { self.pageProduction, self.pageSilo, self.pageHusbandry, self.pageStats, self.pageSettings }
 end
 
 function FlowLinkMenu:initializePages()
@@ -78,7 +79,8 @@ function FlowLinkMenu:setupMenuPages()
     local uvs = GuiUtils.getUVs({ 0, 0, 1024, 1024 })
     local icons = {
         "gui/flowlink_production.dds", "gui/flowlink_silo.dds",
-        "gui/flowlink_animals.dds", "gui/flowlink_settings.dds",
+        "gui/flowlink_animals.dds", "gui/flowlink_stats.dds",
+        "gui/flowlink_settings.dds",
     }
     for i, page in ipairs(self:getAllPages()) do
         if page ~= nil then

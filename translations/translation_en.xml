@@ -57,6 +57,22 @@
         <text name="flowlink_label_split" text="Split"/>
         <text name="flowlink_noSources" text="No owned facilities with an output found."/>
         <text name="flowlink_noTargets" text="No matching target facility for these goods."/>
+        <text name="flowlink_stats" text="Statistics"/>
+        <text name="flowlink_statsReset" text="Reset statistics"/>
+        <text name="flowlink_stats_colGood" text="Goods / Throughput"/>
+        <text name="flowlink_stats_colOverview" text="Overview"/>
+        <text name="flowlink_stats_totals" text="Total (lifetime)"/>
+        <text name="flowlink_stats_net" text="Net"/>
+        <text name="flowlink_stats_moved" text="Moved"/>
+        <text name="flowlink_stats_sold" text="Sold"/>
+        <text name="flowlink_stats_discarded" text="Discarded"/>
+        <text name="flowlink_stats_fees" text="Fees"/>
+        <text name="flowlink_stats_water" text="Water"/>
+        <text name="flowlink_stats_revenue" text="Revenue"/>
+        <text name="flowlink_stats_graph24h" text="24h throughput"/>
+        <text name="flowlink_stats_last24h" text="24h avg"/>
+        <text name="flowlink_stats_peak" text="Peak"/>
+        <text name="flowlink_stats_noData" text="No data yet"/>
         <text name="ui_flowLinkPage" text="FlowLink"/>
         <text name="input_FL_MENU" text="Open FlowLink network"/>
     </texts>

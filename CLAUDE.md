@@ -21,6 +21,11 @@ placeables' storages at runtime, so it works with base-game AND modded buildings
   `mode` (hold/distribute/sell/store), `targetUniqueId` (pin), `ratePerHour`. Saved when non-default.
 - **`FlowNetwork`** — holds `outputs` map (key→FlowOutput) + `settings`. Does the hourly `tick()`,
   save/load to `<savegameDir>/FlowLink.xml` (hooked via `FSCareerMissionInfo.saveToXMLFile`).
+- **`FlowStats`** — accumulator on `network.stats`, fed server-side from the tick
+  (`recordMoved/Sold/Discarded/Fee/WaterCost` + `onTickEnd`). Per-fillType lifetime buckets,
+  global totals, a 24h `hourly` ring + 7-day `daily` ring. Saved under `flowLink.stats`
+  (setFloat/setInt/setString). Drives the Statistik tab; diagnose with `flowLinkStats`
+  (reset: `flowLinkStatsReset`). perNode is runtime-only (not persisted).
 - **`FlowNode`** — runtime adapter over ONE placeable, unifying the very different storage APIs
   (production / silo / husbandry / object-storage). Rebuilt every tick from
   `g_currentMission.placeableSystem.placeables`. Key methods:
@@ -41,15 +46,26 @@ DISTRIBUTE/STORE→cap by `ratePerHour`, find targets (pinned OR nearest consume
   loaded 3× from 3 SEPARATE XMLs (`FlowLinkPageProduction/Silo/Husbandry.xml`) with UNIQUE root
   names. Left `SmoothList` (buildings of the page's type) + right `SmoothList` (outputs w/
   mode+target+rate). Bottom menu buttons cycle Modus/Ziel/Menge-h.
-- **`FlowLinkSettingsFrame`** + `FlowLinkPageSettings.xml` — 4th page, native `MultiTextOption`
+- **`FlowLinkStatsFrame`** + `FlowLinkPageStats.xml` — Statistik page (before Settings). Left
+  `SmoothList` of goods by throughput with an INLINE BAR (a `Bitmap name="bar"` resized per row via
+  `bar:setSize(share*cachedMaxW, h)` + `setImageFilename(gui/flowlink_bar.dds)` + `setImageColor`);
+  right = STATIC panel: KPI column (totals/net/selected-good) + a 24h THROUGHPUT BAR-GRAPH =
+  `BoxLayout` (`flowDirection=horizontal alignmentY=bottom`) of 24 static `<Bitmap>` bars whose
+  heights are set in `updateGraph` (`bar:setSize(w, share*maxH)` + `sparkBox:invalidateLayout()`);
+  no 2nd list → list-safe. Reads `network.stats`.
+  **List-cell width trap:** the `fs25_pricesProductListItem` cell is NARROWER than the list; a
+  right-aligned value or a bar extending to the cell's right edge gets CLIPPED (same "rechte
+  value-Spalte schneidet ab" lesson). Fix: lay name + value + bar all within ~450px, nothing at the
+  far-right edge. Custom-drawn graphs belong in your OWN full-width panel, not a list cell.
+- **`FlowLinkSettingsFrame`** + `FlowLinkPageSettings.xml` — native `MultiTextOption`
   `< value >` widgets (fee, default rate) in a `ScrollingLayout`.
 
 ## File map
 ```
 modDesc.xml, icon_FlowLink.dds, FLOWCHART.md
-scripts/  FlowSettings, FlowOutput, FlowNode, FlowNetwork, FlowLinkMain (entry, console cmds, hotkey, save)
-scripts/gui/  FlowLinkMenu.{lua,xml}, FlowLinkNetworkFrame.lua, FlowLinkPage{Production,Silo,Husbandry,Settings}.xml, FlowLinkSettingsFrame.lua
-gui/  flowlink_{icon,production,silo,animals,settings}.dds (tab icons)
+scripts/  FlowSettings, FlowOutput, FlowStats, FlowNode, FlowNetwork, FlowLinkMain (entry, console cmds, hotkey, save)
+scripts/gui/  FlowLinkMenu.{lua,xml}, FlowLinkNetworkFrame.lua, FlowLinkStatsFrame.lua, FlowLinkPage{Production,Silo,Husbandry,Stats,Settings}.xml, FlowLinkSettingsFrame.lua
+gui/  flowlink_{icon,production,silo,animals,stats,settings}.dds (tab icons), flowlink_bar.dds (white pixel for stat bars)
 translations/  translation_{de,en}.xml   ← add every l10n key here
 _fs25api/, _fs25scripts/, _ref/  ← LOCAL reference clones, gitignored, NOT part of mod
 ```

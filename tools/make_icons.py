@@ -133,6 +133,16 @@ def glyph_cow(d, col=WHITE):
     circle(d, 144, 178, 7, CLEAR)
 
 
+def glyph_stats(d, col=WHITE):
+    """Statistik: aufsteigendes Balkendiagramm mit Grundlinie."""
+    base = 198
+    bars = [(66, 150), (110, 116), (154, 82), (198, 50)]  # (mittelpunkt-x, oberkante-y)
+    w = 30
+    for (cx, top) in bars:
+        rrect(d, (cx - w / 2, top, cx + w / 2, base), 6, col)
+    rrect(d, (38, base, 218, base + 12), 4, col)  # Grundlinie
+
+
 def glyph_gear(d, col=WHITE):
     """Einstellungen: Zahnrad."""
     cx, cy = 128, 132
@@ -200,6 +210,15 @@ def tab(glyph_fn, relpath):
     save(img, relpath)
 
 
+def bar_pixel():
+    """Weisser 8x8-Balken (wird im GUI per imageColor eingefaerbt + skaliert)."""
+    img = Image.new("RGBA", (8, 8), WHITE)
+    path = os.path.join(ROOT, "gui/flowlink_bar.dds")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    img.save(path, format="DDS", pixel_format="DXT5")
+    print("wrote gui/flowlink_bar.dds")
+
+
 def main():
     mod_icon()
     tab(glyph_flow, "gui/flowlink_icon.dds")
@@ -207,6 +226,8 @@ def main():
     tab(glyph_silo, "gui/flowlink_silo.dds")
     tab(glyph_cow, "gui/flowlink_animals.dds")
     tab(glyph_gear, "gui/flowlink_settings.dds")
+    tab(glyph_stats, "gui/flowlink_stats.dds")
+    bar_pixel()
 
 
 if __name__ == "__main__":

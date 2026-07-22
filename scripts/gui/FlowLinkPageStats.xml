@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8" standalone="no" ?>
+<GUI name="flowLinkPageStats">
+    <GuiElement profile="fs25_menuContainer">
+        <GuiElement profile="fs25_menuHeaderPanel">
+            <Bitmap profile="fs25_menuHeaderIconBg">
+                <Bitmap profile="fs25_menuHeaderIcon" id="categoryHeaderIcon" />
+            </Bitmap>
+            <Text profile="fs25_menuHeaderTitle" id="categoryHeaderText" text="FlowLink" />
+        </GuiElement>
+
+        <ThreePartBitmap profile="fs25_lineSeparatorTopHighlighted" position="0px -57px" />
+
+        <GuiElement profile="fs25_subCategorySelectorTabbedContainer">
+
+            <GuiElement profile="fs25_statisticsHeaderBox">
+                <Text profile="fs25_statisticsHeaderText" position="16px 0px" id="leftColumnHeader" />
+                <Text profile="fs25_statisticsHeaderText" position="770px 0px" id="rightColumnHeader" />
+                <ThreePartBitmap profile="fs25_lineSeparatorBottom" position="0px -2dp" />
+            </GuiElement>
+
+            <!-- LINKS: Güter nach Durchsatz. Alles INNERHALB der Zellbreite layouten
+                 (Name, Zahl links vom Balken, Balken zuletzt) -> nichts am rechten
+                 Zellrand, das abgeschnitten würde. -->
+            <GuiElement id="leftColumn">
+                <SmoothList profile="flStatsLeftList" id="fillTypeList" selectedWithoutFocus="true">
+                    <ListItem profile="fs25_pricesProductListItem">
+                        <Bitmap name="icon" profile="fs25_pricesProductListItemIcon" />
+                        <Text name="title" profile="flStatsRowName" />
+                        <Text name="value" profile="flStatsRowValue" />
+                        <Bitmap name="bar" profile="flStatsBar" />
+                    </ListItem>
+                </SmoothList>
+                <ThreePartBitmap profile="flStatsLeftSliderBox">
+                    <Slider profile="fs25_listSlider" dataElementId="fillTypeList" id="fillTypeListSlider" />
+                </ThreePartBitmap>
+            </GuiElement>
+
+            <!-- RECHTS: KPI-Panel (Spalte A) + 24h-Graph (Spalte B). Statisch,
+                 kein 2. List -> list-sicher. -->
+            <GuiElement profile="flStatsRightPanel">
+                <!-- Spalte A: Kennzahlen -->
+                <Text profile="flStatsHeading" id="totalsHeading"  position="0px 0px" />
+                <Text profile="flStatsLine"    id="statNet"        position="0px -46px" />
+                <Text profile="flStatsLine"    id="statMoved"      position="0px -82px" />
+                <Text profile="flStatsLine"    id="statSold"       position="0px -118px" />
+                <Text profile="flStatsLine"    id="statDiscarded"  position="0px -154px" />
+                <Text profile="flStatsLine"    id="statFees"       position="0px -190px" />
+                <Text profile="flStatsLine"    id="statWater"      position="0px -226px" />
+
+                <ThreePartBitmap profile="fs25_lineSeparatorBottom" position="0px -270px" size="320px 2px" />
+
+                <Text profile="flStatsHeading" id="selHeading"     position="0px -294px" />
+                <Text profile="flStatsLine"    id="selMoved"       position="0px -336px" />
+                <Text profile="flStatsLine"    id="selSold"        position="0px -370px" />
+                <Text profile="flStatsLine"    id="selDiscarded"   position="0px -404px" />
+                <Text profile="flStatsLine"    id="selRevenue"     position="0px -438px" />
+
+                <!-- Spalte B: 24h-Durchsatz als Balkengraph -->
+                <Text profile="flStatsHeading" id="graphHeading"   position="350px 0px" />
+                <BoxLayout profile="flSparkLayout" id="sparkBox" position="350px -44px">
+                    <Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" />
+                    <Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" />
+                    <Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" />
+                    <Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" />
+                    <Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" />
+                    <Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" />
+                    <Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" />
+                    <Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" /><Bitmap profile="flSparkBar" />
+                </BoxLayout>
+                <Text profile="flStatsCaption" id="graphCaption"   position="350px -262px" />
+            </GuiElement>
+        </GuiElement>
+    </GuiElement>
+
+    <GUIProfiles>
+        <Profile name="flStatsLeftList" extends="emptyPanel" with="anchorStretchingYLeft pivotTopLeft">
+            <width value="700px" />
+            <absoluteSizeOffset value="0px 56px" />
+            <position value="25px -56px" />
+        </Profile>
+        <Profile name="flStatsLeftSliderBox" extends="fs25_listSliderBox" with="anchorTopLeft">
+            <absoluteSizeOffset value="0px 56px" />
+            <position value="738px -56px" />
+        </Profile>
+
+        <Profile name="flStatsRowName" extends="fs25_pricesProductListItemName">
+            <size value="175px 30px" />
+            <textMaxWidth value="170px" />
+        </Profile>
+        <Profile name="flStatsRowValue" extends="fs25_pricesProductListItemName" with="anchorMiddleLeft pivotMiddleLeft">
+            <position value="228px 0px" />
+            <size value="92px 30px" />
+            <textMaxWidth value="92px" />
+            <textAlignment value="left" />
+            <textColor value="0.85 0.9 0.95 1" />
+        </Profile>
+        <Profile name="flStatsBar" extends="emptyPanel" with="anchorMiddleLeft pivotMiddleLeft">
+            <position value="328px 0px" />
+            <size value="112px 12px" />
+            <imageColor value="0.32 0.72 0.42 1" />
+        </Profile>
+
+        <Profile name="flStatsRightPanel" extends="emptyPanel" with="anchorTopLeft pivotTopLeft">
+            <position value="770px -70px" />
+            <size value="680px 620px" />
+        </Profile>
+        <Profile name="flStatsHeading" extends="fs25_statisticsHeaderText" with="anchorTopLeft pivotTopLeft">
+            <textBold value="true" />
+            <textUpperCase value="false" />
+            <textSize value="20px" />
+            <textColor value="1 1 1 1" />
+        </Profile>
+        <Profile name="flStatsLine" extends="fs25_statisticsHeaderText" with="anchorTopLeft pivotTopLeft">
+            <textBold value="false" />
+            <textUpperCase value="false" />
+            <textSize value="18px" />
+            <textColor value="0.85 0.88 0.92 1" />
+        </Profile>
+        <Profile name="flStatsCaption" extends="fs25_statisticsHeaderText" with="anchorTopLeft pivotTopLeft">
+            <textBold value="false" />
+            <textUpperCase value="false" />
+            <textSize value="15px" />
+            <textColor value="0.6 0.65 0.7 1" />
+        </Profile>
+
+        <!-- 24h-Graph: horizontales BoxLayout, Balken unten ausgerichtet. -->
+        <Profile name="flSparkLayout" extends="emptyPanel" with="anchorTopLeft pivotTopLeft">
+            <size value="300px 210px" />
+            <flowDirection value="horizontal" />
+            <alignmentY value="bottom" />
+        </Profile>
+        <Profile name="flSparkBar" extends="emptyPanel" with="anchorBottomLeft pivotBottomLeft">
+            <size value="10px 210px" />
+            <margin value="1px 0px 1px 0px" />
+            <imageColor value="0.32 0.72 0.42 1" />
+        </Profile>
+    </GUIProfiles>
+</GUI>

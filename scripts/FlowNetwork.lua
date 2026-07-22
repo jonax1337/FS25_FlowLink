@@ -16,6 +16,7 @@ function FlowNetwork.new()
     self.settings = FlowSettings.new()
     self.outputs = {}       -- key (nodeId|fillType) -> FlowOutput
     self.ignoredNodes = {}  -- uniqueId -> Anzeigename (komplett ausgeblendet)
+    self.stats = FlowStats.new()  -- Erfassungsschicht (Statistik-Seite)
     return self
 end
 
@@ -168,6 +169,8 @@ function FlowNetwork:tick()
             self:processOutput(node, output, nodeMap, feePerLiter)
         end
     end
+
+    self.stats:onTickEnd()
 end
 
 function FlowNetwork:processOutput(node, output, nodeMap, feePerLiter)
@@ -190,6 +193,7 @@ function FlowNetwork:processOutput(node, output, nodeMap, feePerLiter)
         if available > 0.0001 then
             local discarded = node:extract(ft, available)
             output.lastMovedLiters = output.lastMovedLiters + discarded
+            self.stats:recordDiscarded(ft, node:getUniqueId(), discarded)
             if self.debugTick then
                 print(string.format("FLOWLINK_TICK: VERWERFE %s / %s: %.1f L",
                     node:getName(), ftName, discarded))
@@ -263,6 +267,7 @@ function FlowNetwork:distributeToTargets(node, output, ft, targets, available, f
         if self.debugTick then
             print(string.format("FLOWLINK_TICK:   -> %s bewegt=%.1f", target:getName(), moved))
         end
+        self.stats:recordMoved(ft, node:getUniqueId(), moved)
         output.lastMovedLiters = output.lastMovedLiters + moved
         available = available - moved
     end
@@ -346,6 +351,7 @@ function FlowNetwork:transfer(sourceNode, targetNode, fillTypeIndex, delta, feeP
     if injected > 0 and feePerLiter > 0 then
         g_currentMission:addMoney(-injected * feePerLiter, sourceNode:getFarmId(),
             MoneyType.TRANSFER, true, true)
+        self.stats:recordFee(fillTypeIndex, injected * feePerLiter)
     end
 
     -- Automatik: gefütterte Produktion zum Laufen bringen. ERST Wasser, DANN
@@ -374,6 +380,7 @@ function FlowNetwork:sellAtMarket(node, ft, ftName, sold)
         price = (fillType and fillType.pricePerLiter) or 0
     end
     g_currentMission:addMoney(sold * price, node:getFarmId(), MoneyType.SOLD_PRODUCTS, true, true)
+    self.stats:recordSold(ft, node:getUniqueId(), sold, sold * price)
     if self.debugTick then
         print(string.format("FLOWLINK_TICK: VERKAUF %s / %s: %.1f L @ %.3f = %.0f",
             node:getName(), ftName, sold, price, sold * price))
@@ -396,6 +403,7 @@ function FlowNetwork:autoSupplyWater(node)
     if price > 0 then
         local moneyType = MoneyType.PURCHASE_WATER or MoneyType.OTHER or MoneyType.TRANSFER
         g_currentMission:addMoney(-added * price, node:getFarmId(), moneyType, true, true)
+        self.stats:recordWaterCost(added * price)
     end
 end
 
@@ -411,6 +419,7 @@ function FlowNetwork:saveToXMLFile(path)
     end
 
     self.settings:saveToXMLFile(xmlFile, FlowNetwork.XML_ROOT .. ".settings")
+    self.stats:saveToXMLFile(xmlFile, FlowNetwork.XML_ROOT .. ".stats")
 
     local i = 0
     for _, output in pairs(self.outputs) do
@@ -445,6 +454,7 @@ function FlowNetwork:loadFromXMLFile(path)
     end
 
     self.settings:loadFromXMLFile(xmlFile, FlowNetwork.XML_ROOT .. ".settings")
+    self.stats:loadFromXMLFile(xmlFile, FlowNetwork.XML_ROOT .. ".stats")
 
     self.outputs = {}
     xmlFile:iterate(FlowNetwork.XML_ROOT .. ".outputs.output", function(_, key)

@@ -51,10 +51,12 @@ Inspiriert vom "Distribution"-Konzept.]]></de>
     <extraSourceFiles>
         <sourceFile filename="scripts/FlowSettings.lua"/>
         <sourceFile filename="scripts/FlowOutput.lua"/>
+        <sourceFile filename="scripts/FlowStats.lua"/>
         <sourceFile filename="scripts/FlowNode.lua"/>
         <sourceFile filename="scripts/FlowNetwork.lua"/>
         <sourceFile filename="scripts/FlowLinkMain.lua"/>
         <sourceFile filename="scripts/gui/FlowLinkNetworkFrame.lua"/>
+        <sourceFile filename="scripts/gui/FlowLinkStatsFrame.lua"/>
         <sourceFile filename="scripts/gui/FlowLinkSettingsFrame.lua"/>
         <sourceFile filename="scripts/gui/FlowLinkMenu.lua"/>
     </extraSourceFiles>
