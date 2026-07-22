@@ -66,6 +66,14 @@ _fs25api/, _fs25scripts/, _ref/  ← LOCAL reference clones, gitignored, NOT par
   `FlowLinkMenu:onPageChange` (onFrameOpen doesn't fire on tab switch).
 - **Native sub-category tab BUTTONS** (`fs25_subCategorySelectorTabbedBox` + buttons) caused a
   `TextElement` stack overflow — AVOID; use top plain buttons or bottom menu buttons instead.
+- **A 3-COLUMN rewrite (adding a 3rd `SmoothList` "targetList" + full-width bottom panel + extra
+  header Texts) ALSO triggered the `TextElement.lua:998` / `GuiElement.lua:1198` mouseEvent stack
+  overflow** (runaway Lua memory 670 MB, empty lists, "Error: Running LUA method 'mouseEvent'"). The
+  2-column + bottom detail-panel layout is safe; the 3-list/full-width-overlap structure is NOT.
+  For multi-target selection, prefer REUSING the existing left buildingList as a checklist via a
+  toggle mode over adding a 3rd list. Working baseline = commit 62c22d0. Detail panel = `< >`
+  MultiTextOptions (id modeOption/rateOption/splitOption) in `flDetailPanel*`, wired in
+  `FlowLinkNetworkFrame:setupDetailPanel/refreshDetailPanel/onModeOption/onRateOption/onSplitOption`.
 - **Tab icons:** `addPageTab(page, iconFile, GuiUtils.getUVs({0,0,1024,1024}))` — getUVs is
   relative to 1024, so `{0,0,256,256}` shows only the top-left quarter (blank).
 - **Settings rows:** tint the `fs25_multiTextOptionContainer` bg via `setImageColor(1, …grey
